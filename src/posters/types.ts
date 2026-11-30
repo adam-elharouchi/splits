@@ -1,3 +1,1 @@
-export type { PosterProps } from "../lib/types";
-
-export type PosterStyleId = "bib" | "survey" | "swiss";
+export type { PosterProps, PosterStyleId } from "../lib/types";

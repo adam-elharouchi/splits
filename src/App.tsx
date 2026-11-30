@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
 import bostonUrl from "../fixtures/boston-2026.gpx?url";
 import { BibField } from "./components/BibField";
 import { Dropzone } from "./components/Dropzone";
@@ -8,6 +8,14 @@ import { ProofTable } from "./components/ProofTable";
 import { StylePicker } from "./components/StylePicker";
 import { TrimControl, trimMaxM } from "./components/TrimControl";
 import { UnitToggle } from "./components/UnitToggle";
+import {
+  download,
+  exportErrorMessage,
+  exportFileName,
+  posterPng,
+  posterSvgFile,
+} from "./lib/export/poster";
+import { isIOS, PNG_SIZE } from "./lib/export/png";
 import { abortableSleep, createGeocoder } from "./lib/geocode/nominatim";
 import { GpxError, parseGpx } from "./lib/gpx/parse";
 import { trimByDistance } from "./lib/gpx/trim";
@@ -46,6 +54,7 @@ const geocoder = createGeocoder({
 });
 
 const GEOCODE_DEBOUNCE_MS = 600;
+const PNG_SUPPORTED = !isIOS(navigator);
 
 /** The demo fixture is Adam's own race; his bib pre-fills the field. */
 const BOSTON_BIB = "33266";
@@ -63,6 +72,8 @@ type State = {
   labels: Label[];
   city: string | null;
   places: PlacesStatus;
+  exportBusy: boolean;
+  exportStatus: string | null;
 };
 
 type Action =
@@ -76,7 +87,8 @@ type Action =
   | { type: "setBib"; bib: string }
   | { type: "placesStart" }
   | { type: "placesDone"; labels: Label[]; city: string | null }
-  | { type: "placesFailed" };
+  | { type: "placesFailed" }
+  | { type: "export"; busy: boolean; status: string | null };
 
 const noPlaces: Pick<State, "labels" | "city" | "places"> = {
   labels: [],
@@ -94,6 +106,8 @@ const initial: State = {
   trimM: DEFAULT_TRIM_M,
   bib: "",
   ...noPlaces,
+  exportBusy: false,
+  exportStatus: null,
 };
 
 function reducer(state: State, action: Action): State {
@@ -104,6 +118,7 @@ function reducer(state: State, action: Action): State {
         source: action.source,
         loading: true,
         error: null,
+        exportStatus: null,
         bib: action.source.kind === "fixture" ? BOSTON_BIB : "",
         ...noPlaces,
       };
@@ -114,23 +129,26 @@ function reducer(state: State, action: Action): State {
     case "clear":
       return { ...state, parsed: null, source: null, error: null, bib: "", ...noPlaces };
     case "setStyle":
-      return { ...state, style: action.style };
+      return { ...state, style: action.style, exportStatus: null };
     case "setUnits":
       return {
         ...state,
         units: action.units,
         trimM: Math.min(state.trimM, trimMaxM(action.units)),
+        exportStatus: null,
       };
     case "setTrim":
-      return { ...state, trimM: action.trimM, ...noPlaces };
+      return { ...state, trimM: action.trimM, ...noPlaces, exportStatus: null };
     case "setBib":
-      return { ...state, bib: action.bib };
+      return { ...state, bib: action.bib, exportStatus: null };
     case "placesStart":
       return { ...state, places: "loading" };
     case "placesDone":
       return { ...state, labels: action.labels, city: action.city, places: "done" };
     case "placesFailed":
       return { ...state, labels: [], places: "failed" };
+    case "export":
+      return { ...state, exportBusy: action.busy, exportStatus: action.status };
   }
 }
 
@@ -147,6 +165,7 @@ function Poster({ style, props }: { style: PosterStyleId; props: PosterProps }) 
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initial);
+  const sheetRef = useRef<HTMLDivElement>(null);
 
   const load = async (source: Source, read: () => Promise<string>) => {
     dispatch({ type: "loadStart", source });
@@ -215,6 +234,40 @@ export function App() {
             }),
       }
     : null;
+  const runExport = async (kind: "png" | "svg") => {
+    const svg = sheetRef.current?.querySelector("svg");
+    if (!svg || !poster) return;
+    const name = exportFileName(poster.title, state.style, kind);
+    const pendingNote = state.places === "loading" ? " · places were still loading" : "";
+    dispatch({ type: "export", busy: true, status: "Embedding fonts" });
+    try {
+      const file = await posterSvgFile(svg, state.style);
+      if (kind === "svg") {
+        download(new Blob([file], { type: "image/svg+xml" }), name);
+        dispatch({ type: "export", busy: false, status: `Saved ${name}${pendingNote}` });
+        return;
+      }
+      dispatch({
+        type: "export",
+        busy: true,
+        status: `Rendering ${PNG_SIZE.width} × ${PNG_SIZE.height}`,
+      });
+      download(await posterPng(file), name);
+      dispatch({
+        type: "export",
+        busy: false,
+        status: `Saved ${name} · ${PNG_SIZE.width} × ${PNG_SIZE.height}${pendingNote}`,
+      });
+    } catch (e) {
+      dispatch({ type: "export", busy: false, status: exportErrorMessage(e) });
+    }
+  };
+
+  const exportStatus = !poster
+    ? "No proof on the table"
+    : (state.exportStatus ??
+      (PNG_SUPPORTED ? "Ready to export" : "PNG needs a desktop browser · use SVG"));
+
   const note = state.loading
     ? "Reading GPX"
     : tooShort
@@ -229,6 +282,7 @@ export function App() {
 
   return (
     <ProofTable
+      sheetRef={sheetRef}
       hasProof={poster !== null}
       sheet={sheet}
       controls={
@@ -263,8 +317,12 @@ export function App() {
             onClear={() => dispatch({ type: "clear" })}
           />
           <ExportBar
-            ready={false}
-            status={poster ? "Export is not wired in this build" : "No proof on the table"}
+            ready={poster !== null}
+            busy={state.exportBusy}
+            pngSupported={PNG_SUPPORTED}
+            status={exportStatus}
+            onPng={() => void runExport("png")}
+            onSvg={() => void runExport("svg")}
           />
         </>
       }

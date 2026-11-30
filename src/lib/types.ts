@@ -62,3 +62,5 @@ export type PosterProps = {
   /** Race bib number entered by the runner (digits), or null. */
   bib: string | null;
 };
+
+export type PosterStyleId = "bib" | "survey" | "swiss";
