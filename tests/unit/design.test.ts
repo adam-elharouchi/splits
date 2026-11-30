@@ -177,3 +177,21 @@ describe("export strips editing hooks", () => {
     expect(svg.querySelector("[data-block]")).not.toBeNull();
   });
 });
+
+describe("ariaSummary", () => {
+  it("says what, how far, how long, when and where", async () => {
+    const { ariaSummary } = await import("../../src/lib/stats");
+    const r = buildPosterData(parseGpx(cases.bostonFinish()), { units: "mi", trimM: 480 });
+    if (!r.ok) throw new Error("expected ok");
+    const labels = [
+      { lat: 0, lon: 0, name: "Ashland" },
+      { lat: 0, lon: 0, name: "Boston" },
+    ];
+    expect(ariaSummary({ ...r.poster, labels })).toBe(
+      "Boston Marathon, 26.2 mi in 3:31:00, Apr 20, 2026, through Ashland to Boston",
+    );
+    expect(ariaSummary({ ...r.poster, labels: [] })).toBe(
+      "Boston Marathon, 26.2 mi in 3:31:00, Apr 20, 2026",
+    );
+  });
+});

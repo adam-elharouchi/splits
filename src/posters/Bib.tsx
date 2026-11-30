@@ -5,7 +5,7 @@ import { fitProjection } from "../lib/geo/project";
 import { strokeRuns } from "../lib/geo/segments";
 import { markerSize } from "../lib/scale";
 import { headlineDistance, isPartial, slowestSplit } from "../lib/splits";
-import { statEntries } from "../lib/stats";
+import { ariaSummary, statEntries } from "../lib/stats";
 import type { PosterProps } from "./types";
 
 /* A paper race bib. Colors come from the design palette. */
@@ -83,19 +83,12 @@ export function Bib(props: PosterProps) {
   const splitFont = Math.min(18, rowH * 0.62);
   const colW = (RIGHT - LEFT) / cols;
 
-  const summary = [
-    `${distance} ${U}`,
-    stats.movingSec !== null ? formatDuration(stats.movingSec) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${W} ${H}`}
       role="img"
-      aria-label={`Race bib poster${showBib ? ` ${bib}` : ""}: ${[title, summary, date].filter(Boolean).join(", ")}`}
+      aria-label={`Race bib poster${showBib ? ` ${bib}` : ""}: ${ariaSummary(props)}`}
     >
       <rect x={0} y={0} width={W} height={H} fill={c.paper} />
 

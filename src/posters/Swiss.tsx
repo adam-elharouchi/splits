@@ -5,7 +5,7 @@ import { fitProjection } from "../lib/geo/project";
 import { strokeRuns } from "../lib/geo/segments";
 import { markerSize } from "../lib/scale";
 import { headlineDistance, isPartial, slowestSplit } from "../lib/splits";
-import { statEntries } from "../lib/stats";
+import { ariaSummary, statEntries } from "../lib/stats";
 import { METERS_PER_UNIT } from "../lib/types";
 import type { PosterProps } from "./types";
 
@@ -94,7 +94,7 @@ export function Swiss(props: PosterProps) {
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${W} ${H}`}
       role="img"
-      aria-label={`Swiss poster: ${[title, `${distance} ${units}`, date].filter(Boolean).join(", ")}`}
+      aria-label={`Swiss poster: ${ariaSummary(props)}`}
     >
       <rect x={0} y={0} width={W} height={H} fill={c.paper} />
 

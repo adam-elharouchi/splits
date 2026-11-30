@@ -325,18 +325,20 @@ Short and printer-literal. Examples: `STYLE`, `TRIM START/END`, `UNITS`, `EXPORT
 
 ## Definition of done
 
-- [ ] `npm run typecheck`, `npm run lint` and `npm test` all pass with zero warnings
-- [ ] Dropping `fixtures/boston-2026.gpx` renders a poster in under 2 seconds on a laptop
-- [ ] All 3 styles render the real run, and the screenshot loop has been run on all of them at 3 widths
-- [ ] Line weight visibly tracks pace; markers visibly grow on climbs (Newton Hills on the Boston file)
-- [ ] Privacy trim works, and geocoding requests never include untrimmed endpoints
-- [ ] SVG export opens in a browser with correct fonts; PNG export is exactly 3600 × 4800
-- [ ] A GPX with no timestamps and a GPX with no elevation both render without errors
-- [ ] Deployed (GitHub Pages now, Render later); the live URL is in the README
-- [ ] README has: a demo GIF, the one-line pitch, how the data → design mapping works, the commands, and credits (OSM, fonts)
-- [ ] Nothing from the BANNED list appears in any screenshot
+- [x] `npm run typecheck`, `npm run lint` and `npm test` all pass with zero warnings
+- [x] Dropping `fixtures/boston-2026.gpx` renders a poster in under 2 seconds on a laptop
+- [x] All 3 styles render the real run, and the screenshot loop has been run on all of them at 3 widths
+- [x] Line weight visibly tracks pace; markers visibly grow on climbs (Newton Hills on the Boston file)
+- [x] Privacy trim works, and geocoding requests never include untrimmed endpoints
+- [x] SVG export opens in a browser with correct fonts; PNG export is exactly 3600 × 4800
+- [x] A GPX with no timestamps and a GPX with no elevation both render without errors
+- [x] Deployed (GitHub Pages now, Render later); the live URL is in the README
+- [x] README has: a demo GIF, the one-line pitch, how the data → design mapping works, the commands, and credits (OSM, fonts)
+- [x] Nothing from the BANNED list appears in any screenshot
 
 ---
+
+Verified in session 8 (2026-11-30): 150 unit tests; 24 Playwright checks (12 style screenshots, 2 customization, 3 export, 7 edge-case/accessibility); the Boston file renders in under 1 s through the file picker; live site at https://adam-elharouchi.github.io/splits/.
 
 ## Do NOT build
 

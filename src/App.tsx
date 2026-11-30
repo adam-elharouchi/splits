@@ -443,11 +443,6 @@ export function App() {
               onChange={(trimM) => dispatch({ type: "setTrim", trimM })}
             />
           </div>
-          {tooShort && (
-            <p className="status" role="status">
-              {note}
-            </p>
-          )}
           {poster && (
             <DesignPanel
               style={state.style}

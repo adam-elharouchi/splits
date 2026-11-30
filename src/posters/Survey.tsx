@@ -1,5 +1,5 @@
 import { line } from "d3-shape";
-import { formatDate, formatDistance, formatDuration } from "../lib/format";
+import { formatDate, formatDuration } from "../lib/format";
 import { formatDegrees, formatScale, graticuleLines, graticuleStep } from "../lib/geo/graticule";
 import { boxAround, layoutLabels, layoutMarkers } from "../lib/geo/labels";
 import { fitMap, type XY } from "../lib/geo/project";
@@ -7,8 +7,8 @@ import { strokeRuns } from "../lib/geo/segments";
 import { elevationProfile } from "../lib/profile";
 import { markerSize } from "../lib/scale";
 import { blockTransform } from "../lib/design";
-import { headlineDistance, isPartial, slowestSplit } from "../lib/splits";
-import { statEntries } from "../lib/stats";
+import { isPartial, slowestSplit } from "../lib/splits";
+import { ariaSummary, statEntries } from "../lib/stats";
 import { METERS_PER_UNIT } from "../lib/types";
 import type { PosterProps } from "./types";
 
@@ -137,8 +137,6 @@ export function Survey(props: PosterProps) {
     20,
     (BLOCK_BOTTOM - (BLOCK.y + 126)) / Math.ceil(splits.length / splitCols),
   );
-  const headline = headlineDistance(stats);
-  const distance = `${formatDistance(headline, units)} ${units.toUpperCase()}`;
   const date = stats.date ? formatDate(stats.date) : "";
 
   const rows: [string, string][] = [
@@ -153,7 +151,7 @@ export function Survey(props: PosterProps) {
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${W} ${H}`}
       role="img"
-      aria-label={`Survey map poster: ${[title, distance, date].filter(Boolean).join(", ")}`}
+      aria-label={`Survey map poster: ${ariaSummary(props)}`}
     >
       <rect x={0} y={0} width={W} height={H} fill={PAPER} />
 

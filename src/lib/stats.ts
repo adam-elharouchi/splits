@@ -49,3 +49,34 @@ export function statEntries(
     .filter(([id, , value]) => show[id] && value !== null)
     .map(([id, label, value]) => ({ id, label, value: value ?? "" }));
 }
+
+/**
+ * Screen-reader summary of a poster: what, how far, how long, when, where.
+ * e.g. "Boston Marathon, 26.2 mi in 4:11:45, Apr 20, 2026, through Ashland to Boston".
+ */
+export function ariaSummary({
+  title,
+  stats,
+  units,
+  labels,
+}: Pick<PosterProps, "title" | "stats" | "units" | "labels">): string {
+  const distance = `${formatDistance(headlineDistance(stats), units)} ${units}`;
+  const time = stats.elapsedSec ?? stats.movingSec;
+  const run = time !== null ? `${distance} in ${formatDuration(time)}` : distance;
+  const date = stats.date
+    ? stats.date.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : null;
+  const first = labels[0]?.name;
+  const last = labels[labels.length - 1]?.name;
+  const where = first
+    ? last && last !== first
+      ? `through ${first} to ${last}`
+      : `in ${first}`
+    : null;
+  return [title, run, date, where].filter(Boolean).join(", ");
+}
