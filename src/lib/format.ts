@@ -24,6 +24,11 @@ export function formatSummary(meters: number, seconds: number | null, units: Uni
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
+/** Keep digits only, at most 6: what a bib number field accepts. */
+export function sanitizeBib(input: string): string {
+  return input.replace(/\D/g, "").slice(0, 6);
+}
+
 /** "APR 20, 2026" (UTC, so the poster never shifts a day by viewer timezone). */
 export function formatDate(d: Date): string {
   return `${MONTHS[d.getUTCMonth()] ?? ""} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;

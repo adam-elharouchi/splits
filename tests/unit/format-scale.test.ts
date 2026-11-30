@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDistance, formatDuration, formatSummary } from "../../src/lib/format";
+import {
+  formatDate,
+  formatDistance,
+  formatDuration,
+  formatSummary,
+  sanitizeBib,
+} from "../../src/lib/format";
 import { markerSize, markerT, paceCurve } from "../../src/lib/scale";
 
 describe("format", () => {
@@ -16,6 +22,12 @@ describe("format", () => {
   it("builds the printer-literal summary line", () => {
     expect(formatSummary(42_195, 13_267, "mi")).toBe("26.2 MI · 3:41:07");
     expect(formatSummary(42_195, null, "km")).toBe("42.2 KM");
+  });
+
+  it("keeps only up to 6 digits of a bib number", () => {
+    expect(sanitizeBib("33266")).toBe("33266");
+    expect(sanitizeBib(" No. 33-266! ")).toBe("33266");
+    expect(sanitizeBib("12345678")).toBe("123456");
   });
 
   it("formats dates in UTC", () => {

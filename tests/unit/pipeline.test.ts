@@ -57,6 +57,14 @@ describe("buildPosterData", () => {
     expect(r.ok && r.poster.title).toBe("Boston Marathon");
   });
 
+  it("headlines the official 26.2 for a detected race but keeps the GPS distance", () => {
+    const r = buildPosterData(parseGpx(cases.bostonFinish(42_600)), opts);
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.poster.stats.officialM).toBe(42_195);
+    expect(r.poster.stats.distanceM).toBeCloseTo(42_600, -1);
+    expect(r.poster.bib).toBeNull();
+  });
+
   it("does not title a half marathon on the same finish", () => {
     const r = buildPosterData(parseGpx(cases.bostonFinish(21_100)), opts);
     expect(r.ok && r.poster.title).not.toBe("Boston Marathon");
@@ -68,6 +76,8 @@ describe("buildPosterData", () => {
     if (!r.ok) throw new Error("expected ok");
     const full = parsed.points[parsed.points.length - 1]?.dist ?? 0;
     expect(r.poster.stats.distanceM).toBeCloseTo(full, 6);
+    expect(r.poster.stats.officialM).toBeNull();
+    expect(r.poster.offsetM).toBe(480);
     expect(r.poster.stats.movingSec).toBeCloseTo(4800, 0);
     expect(r.poster.splits).toHaveLength(10);
     const shown = r.poster.points[r.poster.points.length - 1]?.dist ?? 0;

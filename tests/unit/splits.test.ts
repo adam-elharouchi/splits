@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averagePace, isPartial, slowestSplit } from "../../src/lib/splits";
+import { averagePace, headlineDistance, isPartial, slowestSplit } from "../../src/lib/splits";
 import type { Split } from "../../src/lib/types";
 
 const mile = 1609.344;
@@ -24,6 +24,12 @@ describe("splits", () => {
 
   it("returns null without timestamps", () => {
     expect(slowestSplit([split(1, null), split(2, null)], "mi")).toBeNull();
+  });
+
+  it("headlines the official distance when known", () => {
+    const base = { distanceM: 42_480, movingSec: 1, date: null, hasTime: true, hasEle: true };
+    expect(headlineDistance({ ...base, officialM: 42_195 })).toBe(42_195);
+    expect(headlineDistance({ ...base, officialM: null })).toBe(42_480);
   });
 
   it("computes average pace", () => {

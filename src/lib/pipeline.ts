@@ -1,7 +1,7 @@
 import { computeSplits, movingClock, paceSeries, pointAtDistance } from "./gpx/metrics";
 import { clampToPercentiles, normalize, rollingMedian } from "./gpx/smooth";
 import { trimByDistance } from "./gpx/trim";
-import { detectRace } from "./races";
+import { MARATHON_M, detectRace } from "./races";
 import { paceCurve } from "./scale";
 import { defaultTitle } from "./title";
 import {
@@ -63,11 +63,13 @@ export function buildPosterData(parsed: ParsedTrack, { units, trimM }: BuildOpti
     race,
     poster: {
       points: trimmed.points,
+      offsetM: Math.min(trimM, total),
       paceNorm,
       splits,
       markers,
       stats: {
         distanceM: total,
+        officialM: race ? MARATHON_M : null,
         movingSec: clock ? (clock[clock.length - 1] ?? null) : null,
         date,
         hasTime: parsed.hasTime,
@@ -76,6 +78,7 @@ export function buildPosterData(parsed: ParsedTrack, { units, trimM }: BuildOpti
       units,
       title: defaultTitle({ race, gpxName: parsed.name, city: null, date }),
       labels: [],
+      bib: null,
     },
   };
 }

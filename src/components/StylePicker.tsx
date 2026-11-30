@@ -2,8 +2,8 @@ import type { PosterStyleId } from "../posters/types";
 
 const OPTIONS: { id: PosterStyleId; name: string; ready: boolean }[] = [
   { id: "bib", name: "Bib", ready: true },
-  { id: "survey", name: "Survey", ready: false },
-  { id: "swiss", name: "Swiss", ready: false },
+  { id: "survey", name: "Survey", ready: true },
+  { id: "swiss", name: "Swiss", ready: true },
 ];
 
 type Props = {

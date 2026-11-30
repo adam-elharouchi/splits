@@ -3,7 +3,7 @@ import { nearestIndex, normalAt } from "../lib/geo/labels";
 import { fitProjection } from "../lib/geo/project";
 import { strokeRuns } from "../lib/geo/segments";
 import { markerSize } from "../lib/scale";
-import { averagePace, isPartial, slowestSplit } from "../lib/splits";
+import { averagePace, headlineDistance, isPartial, slowestSplit } from "../lib/splits";
 import type { PosterProps } from "./types";
 
 /* Poster palette — a paper race bib. */
@@ -36,16 +36,21 @@ const PINS: [number, number][] = [
   [RIGHT, 1215],
 ];
 
-export function Bib({ points, paceNorm, splits, markers, stats, units, title }: PosterProps) {
+export function Bib({ points, paceNorm, splits, markers, stats, units, title, bib }: PosterProps) {
   const project = fitProjection(points, MAP);
   const xy = points.map(project);
   const runs = strokeRuns(xy, paceNorm, STROKE);
 
-  const distance = formatDistance(stats.distanceM, units);
+  const headline = headlineDistance(stats);
+  const distance = formatDistance(headline, units);
   const unitWord = units === "mi" ? "MILES" : "KILOMETERS";
-  const summary = formatSummary(stats.distanceM, stats.movingSec, units);
+  const summary = formatSummary(headline, stats.movingSec, units);
   const date = stats.date ? formatDate(stats.date) : "";
-  const avgPace = averagePace(stats.distanceM, stats.movingSec, units);
+  const avgPace = averagePace(headline, stats.movingSec, units);
+  // A real bib number takes the giant numeral; the distance moves into the band.
+  const numeral = bib || distance;
+  const numeralSize = Math.min(390, 920 / (numeral.length * 0.47));
+  const bandRight = bib ? `${distance} ${units.toUpperCase()} · ${date}` : date;
   const avg = avgPace === null ? "" : `AVG ${formatDuration(avgPace)} /${units.toUpperCase()}`;
   const slowest = slowestSplit(splits, units);
   const colW = (RIGHT - LEFT) / STRIP.cols;
@@ -57,7 +62,7 @@ export function Bib({ points, paceNorm, splits, markers, stats, units, title }: 
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${W} ${H}`}
       role="img"
-      aria-label={`Race bib poster: ${ariaLabel}`}
+      aria-label={`Race bib poster${bib ? ` ${bib}` : ""}: ${ariaLabel}`}
     >
       <rect x={0} y={0} width={W} height={H} fill={PAPER} />
 
@@ -91,12 +96,19 @@ export function Bib({ points, paceNorm, splits, markers, stats, units, title }: 
         letterSpacing={3}
         fill={PAPER}
       >
-        {date}
+        {bandRight}
       </text>
 
-      {/* bib number = total distance */}
-      <text x={W / 2} y={655} textAnchor="middle" fontFamily={NUMERAL} fontSize={390} fill={INK}>
-        {distance}
+      {/* bib number: the runner's bib when given, else the total distance */}
+      <text
+        x={W / 2}
+        y={655}
+        textAnchor="middle"
+        fontFamily={NUMERAL}
+        fontSize={numeralSize}
+        fill={INK}
+      >
+        {numeral}
       </text>
       <text
         x={W / 2}
@@ -107,7 +119,7 @@ export function Bib({ points, paceNorm, splits, markers, stats, units, title }: 
         letterSpacing={9}
         fill={INK}
       >
-        {unitWord}
+        {bib ? "" : unitWord}
       </text>
 
       {/* route — stroke width tracks pace */}

@@ -1,4 +1,4 @@
-import { METERS_PER_UNIT, type Split, type Units } from "./types";
+import { METERS_PER_UNIT, type RunStats, type Split, type Units } from "./types";
 
 /** True for a trailing split shorter than one full unit. */
 export function isPartial(split: Split, units: Units): boolean {
@@ -13,6 +13,11 @@ export function slowestSplit(splits: readonly Split[], units: Units): number | n
     if (!worst || s.paceSecPerUnit > (worst.paceSecPerUnit ?? 0)) worst = s;
   }
   return worst?.index ?? null;
+}
+
+/** The distance a poster headlines: the official race distance when known, else GPS. */
+export function headlineDistance(stats: RunStats): number {
+  return stats.officialM ?? stats.distanceM;
 }
 
 /** Average pace in seconds per unit, or null without time. */

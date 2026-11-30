@@ -50,11 +50,30 @@ for (const { w, h } of WIDTHS) {
     await page.screenshot({ path: `screenshots/${w}-poster-bib.png`, fullPage: true });
   });
 
-  test.skip(`${w} poster-survey`, () => {
-    // Survey poster lands in session 4.
-  });
-
-  test.skip(`${w} poster-swiss`, () => {
-    // Swiss poster lands in session 4.
-  });
+  for (const style of ["survey", "swiss"] as const) {
+    test(`${w} poster-${style}`, async ({ page }) => {
+      await open(page, w, h);
+      await page.getByRole("button", { name: /try the boston marathon/i }).click();
+      await expect(page.getByRole("img", { name: /race bib poster/i })).toBeVisible();
+      await page.getByRole("radio", { name: new RegExp(style, "i") }).check();
+      await expect(
+        page.getByRole("img", { name: new RegExp(`${style} .*poster`, "i") }),
+      ).toBeVisible();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      await assertFonts(page);
+      if (style === "survey") {
+        // loads lazily once the title renders; wait for it rather than forcing a load
+        await page.waitForFunction(
+          () => document.fonts.check('italic 16px "Source Serif 4"'),
+          null,
+          {
+            timeout: 5000,
+          },
+        );
+      }
+      await page.screenshot({ path: `screenshots/${w}-poster-${style}.png`, fullPage: true });
+    });
+  }
 }

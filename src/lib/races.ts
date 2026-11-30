@@ -3,6 +3,8 @@ import type { LatLon } from "./types";
 
 export type Race = { name: string; finish: LatLon };
 
+export const MARATHON_M = 42_195;
+
 /** The World Marathon Majors. Finish coordinates are approximate (±a few hundred m). */
 export const RACES: readonly Race[] = [
   { name: "Boston Marathon", finish: { lat: 42.3499, lon: -71.0784 } },

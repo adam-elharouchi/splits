@@ -8,7 +8,7 @@ A generative design engine that maps performance data onto visual weight: drop a
 
 Everything runs in the browser. No accounts, no backend.
 
-> Status: session 3. Drop a GPX file, or try the Boston Marathon, and the Bib poster renders the real run. The Survey and Swiss styles, place labels and export arrive in later sessions.
+> Status: session 4. Drop a GPX file, or try the Boston Marathon, and pick one of three posters: Bib, Survey or Swiss. Units and the privacy trim are adjustable. Place labels and export arrive in later sessions.
 
 Live: https://adam-elharouchi.github.io/splits/
 

@@ -25,7 +25,9 @@ export type Marker = { index: number; lat: number; lon: number; gain: number };
 
 /** Headline numbers. Always computed from the full, untrimmed run. */
 export type RunStats = {
-  distanceM: number;
+  distanceM: number; // GPS distance of the full run
+  /** Official race distance when the run matched a known race (42,195 m), else null. */
+  officialM: number | null;
   movingSec: number | null;
   date: Date | null;
   hasTime: boolean;
@@ -47,6 +49,8 @@ export const METERS_PER_UNIT: Record<Units, number> = { mi: 1609.344, km: 1000 }
 /** Everything a poster renders. Defined here so lib never imports from posters/. */
 export type PosterProps = {
   points: TrackPoint[]; // already trimmed and smoothed
+  /** Full-run distance of points[0] (the start trim), so trimmed dist + offsetM = full-run dist. */
+  offsetM: number;
   /** Pace per point, clamped to p5–p95 and normalized to 0–1 (1 = slowest). Null without timestamps. */
   paceNorm: number[] | null;
   splits: Split[]; // full run
@@ -55,4 +59,6 @@ export type PosterProps = {
   units: Units;
   title: string;
   labels: Label[];
+  /** Race bib number entered by the runner (digits), or null. */
+  bib: string | null;
 };
