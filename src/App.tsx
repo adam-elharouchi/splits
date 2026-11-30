@@ -267,7 +267,10 @@ function reducer(state: State, action: Action): State {
         shelf: [action.entry, ...state.shelf.filter((e) => e.id !== action.entry.id)],
         saved: action.entry,
         shelfBusy: false,
-        shelfStatus: "Saved to My posters",
+        shelfStatus:
+          state.places === "loading"
+            ? "Saved to My posters · places were still loading, update once they appear"
+            : "Saved to My posters",
       };
     case "shelfRemoved":
       return {
