@@ -1,7 +1,7 @@
 import { line } from "d3-shape";
 import { formatDate, formatDistance, formatDuration } from "../lib/format";
 import { formatDegrees, formatScale, graticuleLines, graticuleStep } from "../lib/geo/graticule";
-import { nearestIndex, normalAt } from "../lib/geo/labels";
+import { boxAround, layoutLabels, layoutMarkers } from "../lib/geo/labels";
 import { fitMap, type XY } from "../lib/geo/project";
 import { strokeRuns } from "../lib/geo/segments";
 import { elevationProfile } from "../lib/profile";
@@ -45,7 +45,7 @@ function formatMinutes(deg: number): string {
 }
 
 export function Survey(props: PosterProps) {
-  const { points, offsetM, paceNorm, markers, stats, units, title } = props;
+  const { points, offsetM, paceNorm, markers, stats, units, title, labels } = props;
   // Fit the neatline to the route: wide courses get a shorter sheet and a big profile.
   const probe = fitMap(points, {
     x: NEAT_X + INSET,
@@ -72,6 +72,24 @@ export function Survey(props: PosterProps) {
   const map = fitMap(points, MAP);
   const xy = points.map(map.project);
   const runs = strokeRuns(xy, paceNorm, STROKE);
+  const marks = layoutMarkers(
+    xy,
+    markers,
+    map.project,
+    (g) => markerSize(g, units, MARKER.base, MARKER.max),
+    10,
+  );
+  const places = layoutLabels(
+    xy,
+    labels.map((l) => ({ name: l.name, at: map.project(l) })),
+    {
+      fontSize: 21,
+      charWidth: 0.44,
+      offsets: [24, 40],
+      frame: { x: NEAT.x + 10, y: NEAT.y + 10, w: NEAT.width - 20, h: NEAT.height - 20 },
+      taken: marks.flatMap((m) => [m.box, boxAround(m.dot, 6)]),
+    },
+  );
 
   // graticule across the neatline
   const nw = map.invert([NEAT.x, NEAT.y]);
@@ -200,17 +218,16 @@ export function Survey(props: PosterProps) {
       </g>
 
       {/* split markers as benchmarks — size tracks climb */}
-      {markers.map((m, n) => {
-        const [x, y] = map.project(m);
-        const size = markerSize(m.gain, units, MARKER.base, MARKER.max);
-        const [nx, ny] = normalAt(xy, nearestIndex(xy, [x, y]), n % 2 === 0 ? 1 : -1);
-        const off = 10 + size * 0.45;
+      {marks.map((m) => {
+        const [x, y] = m.dot;
+        const [tx, ty] = m.text;
+        const size = m.size;
         return (
           <g key={m.index}>
             <circle cx={x} cy={y} r={3.5} fill={PAPER} stroke={BROWN} strokeWidth={1.4} />
             <text
-              x={x + nx * off}
-              y={y + ny * off}
+              x={tx}
+              y={ty}
               textAnchor="middle"
               dominantBaseline="central"
               fontFamily={MONO}
@@ -222,6 +239,23 @@ export function Survey(props: PosterProps) {
           </g>
         );
       })}
+
+      {/* place names, italic like a quad sheet (OpenStreetMap) */}
+      {places.map((p) => (
+        <text
+          key={`${p.name}-${p.x}`}
+          x={p.x}
+          y={p.y}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontFamily={SERIF}
+          fontStyle="italic"
+          fontSize={21}
+          fill={TEXT}
+        >
+          {p.name}
+        </text>
+      ))}
 
       {/* hachured elevation profile */}
       <text

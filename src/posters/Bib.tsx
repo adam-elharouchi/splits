@@ -1,5 +1,5 @@
 import { formatDate, formatDistance, formatDuration, formatSummary } from "../lib/format";
-import { nearestIndex, normalAt } from "../lib/geo/labels";
+import { boxAround, layoutLabels, layoutMarkers } from "../lib/geo/labels";
 import { fitProjection } from "../lib/geo/project";
 import { strokeRuns } from "../lib/geo/segments";
 import { markerSize } from "../lib/scale";
@@ -36,10 +36,38 @@ const PINS: [number, number][] = [
   [RIGHT, 1215],
 ];
 
-export function Bib({ points, paceNorm, splits, markers, stats, units, title, bib }: PosterProps) {
+export function Bib({
+  points,
+  paceNorm,
+  splits,
+  markers,
+  stats,
+  units,
+  title,
+  bib,
+  labels,
+}: PosterProps) {
   const project = fitProjection(points, MAP);
   const xy = points.map(project);
   const runs = strokeRuns(xy, paceNorm, STROKE);
+  const marks = layoutMarkers(
+    xy,
+    markers,
+    project,
+    (g) => markerSize(g, units, MARKER.base, MARKER.max),
+    12,
+  );
+  const places = layoutLabels(
+    xy,
+    labels.map((l) => ({ name: l.name.toUpperCase(), at: project(l) })),
+    {
+      fontSize: 15,
+      charWidth: 0.74,
+      offsets: [26, 42],
+      frame: { x: 140, y: 740, w: 920, h: 470 },
+      taken: marks.flatMap((m) => [m.box, boxAround(m.dot, 7)]),
+    },
+  );
 
   const headline = headlineDistance(stats);
   const distance = formatDistance(headline, units);
@@ -130,18 +158,16 @@ export function Bib({ points, paceNorm, splits, markers, stats, units, title, bi
       </g>
 
       {/* split markers — size tracks elevation gain */}
-      {markers.map((m, n) => {
-        const [x, y] = project(m);
-        const size = markerSize(m.gain, units, MARKER.base, MARKER.max);
-        // alternate sides along the route normal so neighbors don't collide
-        const [nx, ny] = normalAt(xy, nearestIndex(xy, [x, y]), n % 2 === 0 ? 1 : -1);
-        const off = 12 + size * 0.45;
+      {marks.map((m) => {
+        const [x, y] = m.dot;
+        const [tx, ty] = m.text;
+        const size = m.size;
         return (
           <g key={m.index}>
             <circle cx={x} cy={y} r={4.5} fill={RED} />
             <text
-              x={x + nx * off}
-              y={y + ny * off}
+              x={tx}
+              y={ty}
               textAnchor="middle"
               dominantBaseline="central"
               fontFamily={MONO}
@@ -154,6 +180,24 @@ export function Bib({ points, paceNorm, splits, markers, stats, units, title, bi
           </g>
         );
       })}
+
+      {/* places along the route (OpenStreetMap) */}
+      {places.map((p) => (
+        <text
+          key={`${p.name}-${p.x}`}
+          x={p.x}
+          y={p.y}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontFamily={MONO}
+          fontWeight={500}
+          fontSize={15}
+          letterSpacing={2}
+          fill={INK}
+        >
+          {p.name}
+        </text>
+      ))}
 
       {/* perforated tear-off line */}
       <line

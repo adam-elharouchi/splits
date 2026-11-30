@@ -1,4 +1,4 @@
-import type { Source } from "../App";
+import type { PlacesStatus, Source } from "../App";
 import { formatDate, formatDistance, formatDuration, formatSummary } from "../lib/format";
 import { averagePace, headlineDistance } from "../lib/splits";
 import type { PosterProps } from "../posters/types";
@@ -6,11 +6,19 @@ import type { PosterProps } from "../posters/types";
 type Props = {
   proof: PosterProps | null;
   source: Source | null;
+  places: PlacesStatus;
   onClear: () => void;
 };
 
+function placesText(status: PlacesStatus, count: number): string {
+  if (status === "loading") return "Looking up · OpenStreetMap";
+  if (status === "failed") return "Unavailable · poster without labels";
+  if (status === "done") return count ? `${count} from OpenStreetMap` : "None found";
+  return "—";
+}
+
 /** Press-sheet spec block: what is on the table right now. */
-export function ProofSpec({ proof, source, onClear }: Props) {
+export function ProofSpec({ proof, source, places, onClear }: Props) {
   const headline = proof ? headlineDistance(proof.stats) : 0;
   const pace = proof ? averagePace(headline, proof.stats.movingSec, proof.units) : null;
   const rows: [string, string][] = [
@@ -19,6 +27,7 @@ export function ProofSpec({ proof, source, onClear }: Props) {
     ["Run", proof ? formatSummary(headline, proof.stats.movingSec, proof.units) : "—"],
     ["Avg pace", pace === null || !proof ? "—" : `${formatDuration(pace)} /${proof.units}`],
     ["Source", proof && source ? source.name : "—"],
+    ["Places", proof ? placesText(places, proof.labels.length) : "—"],
   ];
   if (proof?.stats.officialM) {
     // Headline shows the official race distance; keep the watch's figure visible.

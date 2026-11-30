@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import nominatimStub from "./nominatim-stub.json" with { type: "json" };
 
 /**
  * Screenshot loop: screenshots/{390,768,1440}-{empty,poster-bib,poster-survey,poster-swiss}.png
@@ -13,15 +12,34 @@ const WIDTHS = [
 
 const FAMILIES = ["Schibsted Grotesk", "IBM Plex Mono", "Anton"];
 
+/** Towns along the Boston course by longitude, standing in for Nominatim. */
+const TOWNS: [number, string][] = [
+  [-71.48, "Hopkinton"],
+  [-71.44, "Ashland"],
+  [-71.37, "Framingham"],
+  [-71.31, "Natick"],
+  [-71.25, "Wellesley"],
+  [-71.165, "Newton"],
+  [-71.12, "Brookline"],
+  [180, "Back Bay"],
+];
+
 async function open(page: Page, w: number, h: number) {
   await page.setViewportSize({ width: w, height: h });
-  await page.route("**/nominatim.openstreetmap.org/**", (route) =>
-    route.fulfill({ json: nominatimStub }),
-  );
+  await page.route("**/nominatim.openstreetmap.org/**", (route) => {
+    const lon = Number(new URL(route.request().url()).searchParams.get("lon"));
+    const town = TOWNS.find(([max]) => lon < max)?.[1] ?? "Boston";
+    return route.fulfill({ json: { address: { suburb: town, city: "Boston" } } });
+  });
   await page.goto("/");
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+}
+
+/** Place lookups are rate-limited to 1/s, so 8 take ~8 s; wait for the panel to report them. */
+async function waitForPlaces(page: Page) {
+  await expect(page.getByText(/from OpenStreetMap/)).toBeVisible({ timeout: 20_000 });
 }
 
 async function assertFonts(page: Page) {
@@ -46,6 +64,7 @@ for (const { w, h } of WIDTHS) {
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
+    await waitForPlaces(page);
     await assertFonts(page);
     await page.screenshot({ path: `screenshots/${w}-poster-bib.png`, fullPage: true });
   });
@@ -55,6 +74,7 @@ for (const { w, h } of WIDTHS) {
       await open(page, w, h);
       await page.getByRole("button", { name: /try the boston marathon/i }).click();
       await expect(page.getByRole("img", { name: /race bib poster/i })).toBeVisible();
+      await waitForPlaces(page);
       await page.getByRole("radio", { name: new RegExp(style, "i") }).check();
       await expect(
         page.getByRole("img", { name: new RegExp(`${style} .*poster`, "i") }),

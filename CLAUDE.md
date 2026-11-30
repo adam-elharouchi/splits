@@ -103,7 +103,7 @@ splits/
 └── screenshots/                 # gitignored output of `npm run shots`
 ```
 
-Additions beyond the tree above: `src/lib/{types,format,scale,splits,pipeline,races,title}.ts`, `src/lib/geo/{segments,labels}.ts`, `src/styles/shell.css` (layout classes, tokens only), `src/components/{CropMarks,ProofSpec}.tsx`, `scripts/check-banned.mjs` (design-rule check, part of `npm run lint`), `tests/visual/nominatim-stub.json`, `render.yaml`, `.nvmrc`.
+Additions beyond the tree above: `src/lib/{types,format,scale,splits,pipeline,races,title}.ts`, `src/lib/geo/{segments,labels}.ts`, `src/styles/shell.css` (layout classes, tokens only), `src/components/{CropMarks,ProofSpec}.tsx`, `scripts/check-banned.mjs` (design-rule check, part of `npm run lint`), `render.yaml`, `.nvmrc`.
 
 ---
 
@@ -183,6 +183,7 @@ type PosterProps = {
 - **Headline distance is official for races.** When a run matches a known race, posters headline 26.2 mi / 42.2 km (`stats.officialM`, `headlineDistance()` in `src/lib/splits.ts`) and average pace uses it too; splits stay GPS, and the shell's PROOF panel also shows the GPS figure.
 - **Bib number.** Optional `BIB NO.` field (digits, max 6, never stored). When set, the Bib poster's giant Anton numeral is the bib number and the distance moves into the red band (`26.2 MI · APR 20, 2026`); without one, the distance stays the numeral. The Boston fixture pre-fills Adam's bib, 33266.
 - **Survey neatline fits the route.** Wide courses get a shorter map frame (min 560 units) and a full-width hachured profile above the title block, with map notes lower-left; tall courses keep the full frame with the profile beside the title block.
+- **Place labels.** `src/lib/geocode/nominatim.ts` samples 8 points evenly along the TRIMMED route, rounds them to 3 decimals (cache key and request alike), runs requests one at a time ≥1 s apart, caches in memory and `localStorage` (`splits:geo:` prefix), and never throws except on abort. App looks labels up 600 ms after the poster renders and cancels on trim or file change. `layoutLabels` (`src/lib/geo/labels.ts`) places names beside the route, avoiding the line, split markers and each other, and skips any that don't fit. Styles: Bib mono 500 uppercase ink, Survey Source Serif italic, Swiss Grotesk 400. The screenshot loop stubs Nominatim by longitude with towns along the Boston course.
 - **Hosting is GitHub Pages for now, Render later**, never Vercel.
 
 ### Privacy trim

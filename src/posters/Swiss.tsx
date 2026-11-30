@@ -1,5 +1,5 @@
 import { formatDate, formatDistance, formatDuration } from "../lib/format";
-import { nearestIndex, normalAt } from "../lib/geo/labels";
+import { boxAround, layoutLabels, layoutMarkers } from "../lib/geo/labels";
 import { fitProjection } from "../lib/geo/project";
 import { strokeRuns } from "../lib/geo/segments";
 import { markerSize } from "../lib/scale";
@@ -41,10 +41,29 @@ export function Swiss({
   stats,
   units,
   title,
+  labels,
 }: PosterProps) {
   const project = fitProjection(points, MAP);
   const xy = points.map(project);
   const runs = strokeRuns(xy, paceNorm, STROKE);
+  const marks = layoutMarkers(
+    xy,
+    markers,
+    project,
+    (g) => markerSize(g, units, MARKER.base, MARKER.max),
+    12,
+  );
+  const places = layoutLabels(
+    xy,
+    labels.map((l) => ({ name: l.name, at: project(l) })),
+    {
+      fontSize: 17,
+      charWidth: 0.5,
+      offsets: [26, 42],
+      frame: { x: col(3), y: 620, w: span(9), h: 620 },
+      taken: marks.flatMap((m) => [m.box, boxAround(m.dot, 7)]),
+    },
+  );
 
   // the slowest complete split, overprinted in red on the same widths
   const unitM = METERS_PER_UNIT[units];
@@ -165,16 +184,14 @@ export function Swiss({
       </g>
 
       {/* split markers — size tracks climb */}
-      {markers.map((m, n) => {
-        const [x, y] = project(m);
-        const size = markerSize(m.gain, units, MARKER.base, MARKER.max);
-        const [nx, ny] = normalAt(xy, nearestIndex(xy, [x, y]), n % 2 === 0 ? 1 : -1);
-        const off = 12 + size * 0.45;
+      {marks.map((m) => {
+        const [tx, ty] = m.text;
+        const size = m.size;
         return (
           <text
             key={m.index}
-            x={x + nx * off}
-            y={y + ny * off}
+            x={tx}
+            y={ty}
             textAnchor="middle"
             dominantBaseline="central"
             fontFamily={GROTESK}
@@ -186,6 +203,22 @@ export function Swiss({
           </text>
         );
       })}
+
+      {/* places along the route (OpenStreetMap) */}
+      {places.map((p) => (
+        <text
+          key={`${p.name}-${p.x}`}
+          x={p.x}
+          y={p.y}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontFamily={GROTESK}
+          fontSize={17}
+          fill={BLACK}
+        >
+          {p.name}
+        </text>
+      ))}
 
       {/* facts row */}
       <line x1={col(0)} y1={1262} x2={col(11) + COL_W} y2={1262} stroke={BLACK} strokeWidth={3} />
