@@ -1,20 +1,25 @@
+import type { Source } from "../App";
 import { formatDate, formatDuration, formatSummary } from "../lib/format";
 import { averagePace } from "../lib/splits";
 import type { PosterProps } from "../posters/types";
 
-type Props = { proof: PosterProps | null };
+type Props = {
+  proof: PosterProps | null;
+  source: Source | null;
+  onClear: () => void;
+};
 
 /** Press-sheet spec block: what is on the table right now. */
-export function ProofSpec({ proof }: Props) {
+export function ProofSpec({ proof, source, onClear }: Props) {
   const pace = proof
     ? averagePace(proof.stats.distanceM, proof.stats.movingSec, proof.units)
     : null;
   const rows: [string, string][] = [
-    ["Event", proof?.title ?? "—"],
+    ["Event", proof?.title.toUpperCase() ?? "—"],
     ["Date", proof?.stats.date ? formatDate(proof.stats.date) : "—"],
     ["Run", proof ? formatSummary(proof.stats.distanceM, proof.stats.movingSec, proof.units) : "—"],
     ["Avg pace", pace === null || !proof ? "—" : `${formatDuration(pace)} /${proof.units}`],
-    ["Source", proof ? "Sample data · synthetic" : "—"],
+    ["Source", proof && source ? source.name : "—"],
   ];
 
   return (
@@ -28,6 +33,16 @@ export function ProofSpec({ proof }: Props) {
           </div>
         ))}
       </dl>
+      {proof && !proof.stats.hasTime && (
+        <p className="status" role="status">
+          No timestamps — uniform line
+        </p>
+      )}
+      {proof && (
+        <button type="button" className="link-button link-button--quiet" onClick={onClear}>
+          Clear table
+        </button>
+      )}
     </section>
   );
 }

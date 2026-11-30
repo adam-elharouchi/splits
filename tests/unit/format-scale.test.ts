@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatDate, formatDistance, formatDuration, formatSummary } from "../../src/lib/format";
-import { markerSize, markerT } from "../../src/lib/scale";
+import { markerSize, markerT, paceCurve } from "../../src/lib/scale";
 
 describe("format", () => {
   it("formats durations with and without hours", () => {
@@ -42,5 +42,25 @@ describe("markerT (absolute gain)", () => {
 
   it("interpolates sizes between base and max", () => {
     expect(markerSize(20, "mi", 14, 40)).toBe(27);
+  });
+});
+
+describe("paceCurve", () => {
+  it("keeps the ends fixed and preserves order", () => {
+    expect(paceCurve(0)).toBe(0);
+    expect(paceCurve(1)).toBe(1);
+    const xs = [0, 0.05, 0.1, 0.3, 0.6, 0.9, 1];
+    const ys = xs.map(paceCurve);
+    ys.slice(1).forEach((y, i) => expect(y).toBeGreaterThan(ys[i] ?? 1));
+  });
+
+  it("lifts low values so ordinary running spreads across widths", () => {
+    expect(paceCurve(0.16)).toBeCloseTo(0.4, 5);
+  });
+
+  it("clamps out-of-range and non-finite input", () => {
+    expect(paceCurve(-1)).toBe(0);
+    expect(paceCurve(4)).toBe(1);
+    expect(paceCurve(Number.NaN)).toBe(0.5);
   });
 });

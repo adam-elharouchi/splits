@@ -336,3 +336,38 @@
     border-top: var(--hairline);
   }
 }
+
+/* ---------- file picking ---------- */
+
+.dropzone__pick {
+  position: relative;
+}
+
+.file-label {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: var(--s-1);
+  cursor: pointer;
+}
+
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.dropzone__pick:has(.file-input:focus-visible) .file-label {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.link-button--quiet {
+  align-self: flex-start;
+  color: var(--graphite);
+}
+
+.link-button:disabled {
+  color: var(--graphite);
+}

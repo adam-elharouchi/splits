@@ -32,4 +32,27 @@ export type RunStats = {
   hasEle: boolean;
 };
 
+/** Output of parsing: points across all segments, with segment boundaries kept. */
+export type ParsedTrack = {
+  points: TrackPoint[];
+  /** Index of the first point of each segment (always starts with 0). */
+  segmentStarts: number[];
+  name: string | null;
+  hasTime: boolean;
+  hasEle: boolean;
+};
+
 export const METERS_PER_UNIT: Record<Units, number> = { mi: 1609.344, km: 1000 };
+
+/** Everything a poster renders. Defined here so lib never imports from posters/. */
+export type PosterProps = {
+  points: TrackPoint[]; // already trimmed and smoothed
+  /** Pace per point, clamped to p5–p95 and normalized to 0–1 (1 = slowest). Null without timestamps. */
+  paceNorm: number[] | null;
+  splits: Split[]; // full run
+  markers: Marker[]; // split boundaries that survive the trim
+  stats: RunStats; // full run
+  units: Units;
+  title: string;
+  labels: Label[];
+};

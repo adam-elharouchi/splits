@@ -18,27 +18,28 @@ Portfolio line: "I built a generative design engine that maps performance data o
 
 ## Tech stack (pin these exact versions)
 
-| Package                         | Version          | Role                                                                        |
-| ------------------------------- | ---------------- | --------------------------------------------------------------------------- |
-| Node                            | 22 LTS           | Runtime                                                                     |
-| vite                            | 8.4.0            | Dev server and build                                                        |
-| @vitejs/plugin-react            | 6.3.0            | React plugin                                                                |
-| react / react-dom               | 19.3.1           | UI                                                                          |
-| typescript                      | 6.0.3            | Types. Do NOT upgrade to 7.x: typescript-eslint 8.74 supports `<6.1.0` only |
-| @types/react / @types/react-dom | 19.3.3 / 19.3.0  | Types                                                                       |
-| d3-geo / @types/d3-geo          | 3.1.2 / 3.1.1    | Map projection (Mercator fitted to route bounds)                            |
-| d3-shape / @types/d3-shape      | 3.2.1 / 3.2.0    | Curves for route segments and elevation profile                             |
-| vitest                          | 5.1.2            | Unit tests                                                                  |
-| @playwright/test                | 1.65.1           | Screenshot loop and smoke test                                              |
-| eslint / @eslint/js             | 10.16.0 / 10.0.1 | Lint                                                                        |
-| typescript-eslint               | 8.74.0           | TS lint rules                                                               |
-| eslint-plugin-react-hooks       | 7.1.1            | Hooks rules                                                                 |
-| globals                         | 17.14.0          | ESLint globals                                                              |
-| prettier                        | 3.10.1           | Formatting                                                                  |
-| @fontsource/schibsted-grotesk   | 5.3.0            | Shell UI + Swiss poster                                                     |
-| @fontsource/ibm-plex-mono       | 5.3.0            | Labels, numbers, all posters                                                |
-| @fontsource/anton               | 5.3.0            | Bib poster numerals                                                         |
-| @fontsource/source-serif-4      | 5.3.1            | Survey poster place names                                                   |
+| Package                         | Version          | Role                                                                                 |
+| ------------------------------- | ---------------- | ------------------------------------------------------------------------------------ |
+| Node                            | 22 LTS           | Runtime                                                                              |
+| vite                            | 8.4.0            | Dev server and build                                                                 |
+| @vitejs/plugin-react            | 6.3.0            | React plugin                                                                         |
+| react / react-dom               | 19.3.1           | UI                                                                                   |
+| typescript                      | 6.0.3            | Types. Do NOT upgrade to 7.x: typescript-eslint 8.74 supports `<6.1.0` only          |
+| @types/react / @types/react-dom | 19.3.3 / 19.3.0  | Types                                                                                |
+| d3-geo / @types/d3-geo          | 3.1.2 / 3.1.1    | Map projection (Mercator fitted to route bounds)                                     |
+| d3-shape / @types/d3-shape      | 3.2.1 / 3.2.0    | Curves for route segments and elevation profile                                      |
+| vitest                          | 5.1.2            | Unit tests                                                                           |
+| @playwright/test                | 1.65.1           | Screenshot loop and smoke test                                                       |
+| eslint / @eslint/js             | 10.16.0 / 10.0.1 | Lint                                                                                 |
+| typescript-eslint               | 8.74.0           | TS lint rules                                                                        |
+| eslint-plugin-react-hooks       | 7.1.1            | Hooks rules                                                                          |
+| globals                         | 17.14.0          | ESLint globals                                                                       |
+| happy-dom                       | 21.0.4           | Dev only: `DOMParser` for parse tests in vitest (`// @vitest-environment happy-dom`) |
+| prettier                        | 3.10.1           | Formatting                                                                           |
+| @fontsource/schibsted-grotesk   | 5.3.0            | Shell UI + Swiss poster                                                              |
+| @fontsource/ibm-plex-mono       | 5.3.0            | Labels, numbers, all posters                                                         |
+| @fontsource/anton               | 5.3.0            | Bib poster numerals                                                                  |
+| @fontsource/source-serif-4      | 5.3.1            | Survey poster place names                                                            |
 
 No CSS framework. No Tailwind, no component library, no icon library. Styling is plain CSS that uses only the custom properties in `src/styles/tokens.css`.
 
@@ -102,7 +103,7 @@ splits/
 └── screenshots/                 # gitignored output of `npm run shots`
 ```
 
-Additions beyond the tree above: `src/lib/{types,format,scale,splits,pipeline,races,title}.ts`, `src/lib/geo/{segments,labels}.ts`, `src/styles/shell.css` (layout classes, tokens only), `src/components/{CropMarks,ProofSpec}.tsx`, `src/dev/fakeRun.ts` (session 2 only), `scripts/check-banned.mjs` (design-rule check, part of `npm run lint`), `tests/visual/nominatim-stub.json`, `render.yaml`, `.nvmrc`.
+Additions beyond the tree above: `src/lib/{types,format,scale,splits,pipeline,races,title}.ts`, `src/lib/geo/{segments,labels}.ts`, `src/styles/shell.css` (layout classes, tokens only), `src/components/{CropMarks,ProofSpec}.tsx`, `scripts/check-banned.mjs` (design-rule check, part of `npm run lint`), `tests/visual/nominatim-stub.json`, `render.yaml`, `.nvmrc`.
 
 ---
 
@@ -178,6 +179,7 @@ type PosterProps = {
 - **Stats come from the full run.** Distance, moving time, splits and marker positions use the untrimmed track. Rendered geometry, labels and exports use only trimmed points; markers inside the trim zones are dropped.
 - **Marker growth is absolute.** `size = base + (max − base) · min(gain / G, 1)` with `G` = 40 m per mile / 25 m per km (`src/lib/scale.ts`). Flat runs stay near base size; Newton Hills (miles 16–21) peak. Tune `G` on the real Boston render.
 - **Default title is the marathon's name** (e.g. "Boston Marathon"). Detected locally in `src/lib/races.ts`: total 41–43.5 km and finish within 1.5 km of a known race finish. Fallbacks: a non-generic GPX `<name>`, then `<city> · <date>`. Always user-editable.
+- **Pace curve.** After the p5–p95 clamp and normalize, pace goes through `paceCurve` (square root, `src/lib/scale.ts`) before bucketing into widths. On the Boston file the mile-22 stop owns the top of the band; without the curve ordinary running collapses into the three thinnest widths.
 - **Hosting is GitHub Pages for now, Render later**, never Vercel.
 
 ### Privacy trim

@@ -2,5 +2,5 @@ dist
 screenshots
 test-results
 playwright-report
-fixtures
+fixtures/*.gpx
 package-lock.json
