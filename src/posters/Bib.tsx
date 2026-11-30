@@ -288,7 +288,7 @@ export function Bib(props: PosterProps) {
         letterSpacing={1}
         fill={c.muted}
       >
-        SPLITS · 12 × 16 IN
+        SPL:TS · 12 × 16 IN
       </text>
     </svg>
   );

@@ -54,3 +54,15 @@ export function download(blob: Blob, name: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/** Small PNG of the poster (data URL) for the My posters shelf. */
+export async function posterThumb(svg: SVGSVGElement, style: PosterStyleId): Promise<string> {
+  const file = await posterSvgFile(svg, style);
+  const blob = await rasterize(file, "#ffffff", { width: 240, height: 320 });
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}

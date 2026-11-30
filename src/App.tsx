@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useReducer, useRef, type PointerEvent } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent } from "react";
 import bostonUrl from "../fixtures/boston-2026.gpx?url";
 import { BibField } from "./components/BibField";
 import { DesignPanel } from "./components/DesignPanel";
+import { LibraryPanel } from "./components/LibraryPanel";
 import { Dropzone } from "./components/Dropzone";
 import { ExportBar } from "./components/ExportBar";
 import { ProofSpec } from "./components/ProofSpec";
-import { ProofTable } from "./components/ProofTable";
+import { ProofTable, type ProofView } from "./components/ProofTable";
+import { Replay } from "./components/Replay";
+import { WallPreview } from "./components/WallPreview";
 import { StylePicker } from "./components/StylePicker";
 import { TrimControl, trimMaxM } from "./components/TrimControl";
 import { UnitToggle } from "./components/UnitToggle";
@@ -15,7 +18,15 @@ import {
   exportFileName,
   posterPng,
   posterSvgFile,
+  posterThumb,
 } from "./lib/export/poster";
+import {
+  indexedDbStore,
+  makeSaved,
+  restorePoster,
+  updateSaved,
+  type SavedPoster,
+} from "./lib/library";
 import { isIOS, PNG_SIZE } from "./lib/export/png";
 import {
   clampOffset,
@@ -47,7 +58,7 @@ import { Survey } from "./posters/Survey";
 import { Swiss } from "./posters/Swiss";
 import type { PosterStyleId } from "./posters/types";
 
-export type Source = { name: string; kind: "fixture" | "file" };
+export type Source = { name: string; kind: "fixture" | "file" | "saved" };
 
 export type PlacesStatus = "idle" | "loading" | "done" | "failed";
 
@@ -68,6 +79,7 @@ const geocoder = createGeocoder({
 });
 
 const GEOCODE_DEBOUNCE_MS = 600;
+const library = indexedDbStore();
 const PNG_SUPPORTED = !isIOS(navigator);
 
 /** The demo fixture is Adam's own race; his bib pre-fills the field. */
@@ -89,6 +101,12 @@ type State = {
   exportBusy: boolean;
   exportStatus: string | null;
   designs: Designs;
+  /** Entries in "My posters", newest first. */
+  shelf: SavedPoster[];
+  /** The library entry on the table, when one was opened or saved. */
+  saved: SavedPoster | null;
+  shelfBusy: boolean;
+  shelfStatus: string | null;
 };
 
 type Action =
@@ -109,7 +127,12 @@ type Action =
   | { type: "toggle"; id: ElementId; on: boolean }
   | { type: "offset"; block: string; offset: Offset }
   | { type: "resetLayout" }
-  | { type: "resetDesign" };
+  | { type: "resetDesign" }
+  | { type: "shelfLoaded"; items: SavedPoster[] }
+  | { type: "shelfBusy"; busy: boolean; status: string | null }
+  | { type: "shelfPut"; entry: SavedPoster }
+  | { type: "shelfRemoved"; id: string }
+  | { type: "openSaved"; entry: SavedPoster };
 
 const noPlaces: Pick<State, "labels" | "city" | "places"> = {
   labels: [],
@@ -130,6 +153,10 @@ const initial: State = {
   exportBusy: false,
   exportStatus: null,
   designs: parseDesigns(readStoredDesigns()),
+  shelf: [],
+  saved: null,
+  shelfBusy: false,
+  shelfStatus: null,
 };
 
 function readStoredDesigns(): string | null {
@@ -162,6 +189,8 @@ function reducer(state: State, action: Action): State {
         error: null,
         exportStatus: null,
         bib: action.source.kind === "fixture" ? BOSTON_BIB : "",
+        saved: null,
+        shelfStatus: null,
         ...noPlaces,
       };
     case "loaded":
@@ -169,7 +198,16 @@ function reducer(state: State, action: Action): State {
     case "failed":
       return { ...state, parsed: null, source: null, loading: false, error: action.message };
     case "clear":
-      return { ...state, parsed: null, source: null, error: null, bib: "", ...noPlaces };
+      return {
+        ...state,
+        parsed: null,
+        source: null,
+        error: null,
+        bib: "",
+        saved: null,
+        shelfStatus: null,
+        ...noPlaces,
+      };
     case "setStyle":
       return { ...state, style: action.style, exportStatus: null };
     case "setUnits":
@@ -219,6 +257,45 @@ function reducer(state: State, action: Action): State {
       return withDesign(state, (d) => ({ ...d, offsets: {} }));
     case "resetDesign":
       return withDesign(state, () => defaultDesign(state.style));
+    case "shelfLoaded":
+      return { ...state, shelf: action.items };
+    case "shelfBusy":
+      return { ...state, shelfBusy: action.busy, shelfStatus: action.status };
+    case "shelfPut":
+      return {
+        ...state,
+        shelf: [action.entry, ...state.shelf.filter((e) => e.id !== action.entry.id)],
+        saved: action.entry,
+        shelfBusy: false,
+        shelfStatus: "Saved to My posters",
+      };
+    case "shelfRemoved":
+      return {
+        ...state,
+        shelf: state.shelf.filter((e) => e.id !== action.id),
+        shelfStatus: "Removed from My posters",
+      };
+    case "openSaved": {
+      const e = action.entry;
+      return {
+        ...state,
+        parsed: null,
+        loading: false,
+        error: null,
+        source: { name: e.sourceName, kind: "saved" },
+        saved: e,
+        style: e.style,
+        units: e.units,
+        trimM: e.trimM,
+        bib: e.bib,
+        labels: e.base.labels,
+        city: null,
+        places: "done",
+        exportStatus: null,
+        shelfStatus: null,
+        designs: { ...state.designs, [e.style]: e.design },
+      };
+    }
   }
 }
 
@@ -236,6 +313,7 @@ function Poster({ style, props }: { style: PosterStyleId; props: PosterProps }) 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initial);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<ProofView>("proof");
   const dragRef = useRef<{
     block: string;
     x: number;
@@ -350,23 +428,96 @@ export function App() {
     };
   }, [parsed, trimM]);
 
+  // Load the shelf once.
+  useEffect(() => {
+    library
+      .list()
+      .then((items) => dispatch({ type: "shelfLoaded", items }))
+      .catch(() => dispatch({ type: "shelfLoaded", items: [] }));
+  }, []);
+
   const tooShort = result !== null && !result.ok;
-  const poster: PosterProps | null = result?.ok
-    ? {
-        ...result.poster,
-        bib: state.bib || null,
-        labels: state.labels,
-        design: state.designs[state.style],
-        title: result.race
-          ? result.poster.title
-          : defaultTitle({
-              race: null,
-              gpxName: state.parsed?.name ?? null,
-              city: state.city,
-              date: result.poster.stats.date,
-            }),
-      }
-    : null;
+  const fromShelf: PosterProps | null =
+    state.saved && !state.parsed
+      ? {
+          ...restorePoster(state.saved, state.units),
+          bib: state.bib || null,
+          design: state.designs[state.style],
+        }
+      : null;
+  const poster: PosterProps | null =
+    fromShelf ??
+    (result?.ok
+      ? {
+          ...result.poster,
+          bib: state.bib || null,
+          labels: state.labels,
+          design: state.designs[state.style],
+          title: result.race
+            ? result.poster.title
+            : defaultTitle({
+                race: null,
+                gpxName: state.parsed?.name ?? null,
+                city: state.city,
+                date: result.poster.stats.date,
+              }),
+        }
+      : null);
+
+  const saveToShelf = async () => {
+    const svg = sheetRef.current?.querySelector("svg");
+    if (!poster) return;
+    dispatch({ type: "shelfBusy", busy: true, status: "Saving" });
+    const thumb = svg ? await posterThumb(svg, state.style).catch(() => "") : "";
+    const design = state.designs[state.style];
+    const entry = state.saved
+      ? updateSaved(state.saved, {
+          design,
+          style: state.style,
+          units: state.units,
+          bib: state.bib,
+          title: poster.title,
+          thumb: thumb || state.saved.thumb,
+        })
+      : state.parsed
+        ? makeSaved({
+            parsed: state.parsed,
+            title: poster.title,
+            labels: state.labels,
+            sourceName: state.source?.name ?? "run.gpx",
+            style: state.style,
+            units: state.units,
+            trimM: state.trimM,
+            bib: state.bib,
+            design,
+            thumb,
+          })
+        : null;
+    if (!entry) {
+      dispatch({ type: "shelfBusy", busy: false, status: "Nothing to save" });
+      return;
+    }
+    try {
+      await library.put(entry);
+      dispatch({ type: "shelfPut", entry });
+    } catch {
+      dispatch({ type: "shelfBusy", busy: false, status: "This browser blocked saving" });
+    }
+  };
+
+  const openFromShelf = (id: string) => {
+    const entry = state.shelf.find((e) => e.id === id);
+    if (entry) dispatch({ type: "openSaved", entry });
+  };
+
+  const deleteFromShelf = async (id: string) => {
+    try {
+      await library.remove(id);
+      dispatch({ type: "shelfRemoved", id });
+    } catch {
+      dispatch({ type: "shelfBusy", busy: false, status: "Could not delete" });
+    }
+  };
   const runExport = async (kind: "png" | "svg") => {
     const svg = sheetRef.current?.querySelector("svg");
     if (!svg || !poster) return;
@@ -398,8 +549,10 @@ export function App() {
 
   const exportStatus = !poster
     ? "No proof on the table"
-    : (state.exportStatus ??
-      (PNG_SUPPORTED ? "Ready to export" : "PNG needs a desktop browser · use SVG"));
+    : view !== "proof"
+      ? "Switch to PROOF to export or save"
+      : (state.exportStatus ??
+        (PNG_SUPPORTED ? "Ready to export" : "PNG needs a desktop browser · use SVG"));
 
   const note = state.loading
     ? "Reading GPX"
@@ -416,6 +569,24 @@ export function App() {
   return (
     <ProofTable
       sheetRef={sheetRef}
+      views={
+        poster
+          ? {
+              current: view,
+              onChange: setView,
+              content:
+                view === "wall" ? (
+                  <WallPreview>
+                    <Poster style={state.style} props={poster} />
+                  </WallPreview>
+                ) : (
+                  <div className="sheet-wrap">
+                    <Replay poster={poster} />
+                  </div>
+                ),
+            }
+          : undefined
+      }
       sheetHandlers={
         poster
           ? { onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag }
@@ -438,6 +609,7 @@ export function App() {
               onChange={(units) => dispatch({ type: "setUnits", units })}
             />
             <TrimControl
+              disabled={fromShelf !== null}
               trimM={state.trimM}
               units={state.units}
               onChange={(trimM) => dispatch({ type: "setTrim", trimM })}
@@ -454,6 +626,16 @@ export function App() {
               onResetDesign={() => dispatch({ type: "resetDesign" })}
             />
           )}
+          <LibraryPanel
+            items={state.shelf}
+            activeId={state.saved?.id ?? null}
+            canSave={poster !== null && view === "proof"}
+            busy={state.shelfBusy}
+            status={state.shelfStatus}
+            onSave={() => void saveToShelf()}
+            onOpen={openFromShelf}
+            onDelete={(id) => void deleteFromShelf(id)}
+          />
           <ProofSpec
             proof={poster}
             source={state.source}
@@ -461,7 +643,7 @@ export function App() {
             onClear={() => dispatch({ type: "clear" })}
           />
           <ExportBar
-            ready={poster !== null}
+            ready={poster !== null && view === "proof"}
             busy={state.exportBusy}
             pngSupported={PNG_SUPPORTED}
             status={exportStatus}

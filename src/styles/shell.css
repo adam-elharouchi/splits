@@ -38,10 +38,16 @@
   border-bottom: var(--hairline);
 }
 
-.masthead__name {
+.wordmark {
+  font-family: var(--font-ui);
   font-size: var(--text-lg);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.04em;
+}
+
+.wordmark__colon {
+  color: var(--accent);
+  margin: 0 0.04em;
 }
 
 /* ---------- table ---------- */
@@ -305,6 +311,12 @@
 /* ---------- narrow: keep the proof in view while designing ---------- */
 
 @media (max-width: 1023px) {
+  /* focused or scrolled-to controls land below the sticky proof and above the export bar */
+  html:has(.proof--loaded) {
+    scroll-padding-top: calc(45dvh + var(--s-9) + var(--s-4));
+    scroll-padding-bottom: calc(var(--s-9) + var(--s-6));
+  }
+
   .proof--loaded {
     position: sticky;
     top: 0;
@@ -331,12 +343,19 @@
     position: sticky;
     top: 0;
     max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--s-8) var(--s-7);
   }
 
-  .sheet-wrap {
+  .sheet-wrap,
+  .proof__inner > .views {
     width: min(100%, calc((100dvh - var(--s-9) * 2 - var(--s-7)) * 0.75));
     max-width: none;
+  }
+
+  .proof__inner > .views--wide {
+    width: 100%;
   }
 
   .controls {
@@ -666,4 +685,229 @@
 .sheet.is-dragging,
 .sheet.is-dragging [data-block] {
   cursor: grabbing;
+}
+
+/* ---------- my posters ---------- */
+
+.library .btn {
+  align-self: flex-start;
+}
+
+.shelf {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border-top: var(--hairline);
+}
+
+.shelf__item {
+  display: grid;
+  grid-template-columns: var(--s-7) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: var(--hairline);
+}
+
+.shelf__item.is-active {
+  box-shadow: inset var(--s-1) 0 0 var(--accent);
+  padding-left: var(--s-3);
+}
+
+.shelf__thumb {
+  display: block;
+  width: var(--s-7);
+  height: calc(var(--s-7) * 4 / 3);
+  border: var(--hairline);
+  object-fit: cover;
+}
+
+.shelf__thumb--empty {
+  border-style: dashed;
+}
+
+.shelf__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.shelf__title {
+  font-weight: 700;
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf__actions {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+/* ---------- view switch ---------- */
+
+.views {
+  display: flex;
+  gap: var(--s-5);
+  margin-bottom: var(--s-4);
+}
+
+.views__tab {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--graphite);
+  padding: var(--s-1) 0;
+}
+
+.views__tab[aria-selected="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 calc(-1 * var(--s-1) / 2) 0 var(--accent);
+}
+
+.proof__inner {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.proof__inner > .views {
+  width: 100%;
+  max-width: calc(var(--s-9) * 6);
+}
+
+.proof__inner > .views--wide {
+  max-width: none;
+}
+
+/* ---------- wall preview ---------- */
+
+.wallview {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.wall {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: var(--hairline);
+}
+
+.wall--warm {
+  background: var(--wall-warm);
+}
+
+.wall--sage {
+  background: var(--wall-sage);
+}
+
+.wall--charcoal {
+  background: var(--wall-charcoal);
+}
+
+.wall__frame {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.wall__frame--black {
+  background: var(--frame-black);
+}
+
+.wall__frame--white {
+  background: var(--frame-white);
+}
+
+.wall__frame--oak {
+  background: var(--frame-oak);
+}
+
+.wall__art > svg {
+  width: 100%;
+  height: auto;
+}
+
+.wall__sofa {
+  position: absolute;
+  bottom: 3%;
+}
+
+.wall__sofa .sofa {
+  fill: var(--sofa);
+}
+
+.wall__sofa .sofa-shade {
+  fill: var(--sofa-shade);
+}
+
+.wall__floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3%;
+  background: var(--floor);
+}
+
+.wallview__controls {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.segmented--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.segmented--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.segmented--3 .segmented__option,
+.segmented--4 .segmented__option {
+  padding: var(--s-2);
+}
+
+/* ---------- replay ---------- */
+
+.replay {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.replay__sheet {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border: var(--hairline);
+}
+
+.replay__sheet > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.replay__controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-3) var(--s-5);
+  align-items: end;
+}
+
+.replay__controls > .field {
+  grid-column: 1 / -1;
+}
+
+.replay__scrub {
+  display: flex;
+  flex-direction: column;
 }

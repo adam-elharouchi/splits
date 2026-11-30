@@ -1,4 +1,4 @@
-# Splits
+# SPL:TS
 
 **A generative design engine that maps performance data onto visual weight.** Drop the GPX file from a run and Splits sets it as a 12 × 16 in print-quality poster, where the run's own numbers drive the design.
 
@@ -20,6 +20,12 @@ Three poster styles, each with its own anchor:
 - **Bib:** a paper race bib. Your bib number in giant Anton numerals, pin holes, and a perforated tear-off strip holding the splits.
 - **Survey:** a USGS topographic quad. A graticule with degree/minute ticks, a hachured elevation profile, and a title block with the map scale.
 - **Swiss:** an International Typographic Style poster. A 12-column grid, the distance set enormous and flush left, the slowest split in red.
+
+Beyond the proof:
+
+- **Replay:** watch the run draw itself on the race clock, with pace and neighborhood updating as it goes (15, 30 or 60 seconds, or scrub by hand).
+- **Wall:** see the poster framed on a wall above a sofa at 12×16, 18×24, 24×32 or 30×40 in, with the print resolution each size gets from the PNG.
+- **My posters:** save designs to a shelf in your browser and reopen them later. No account, nothing uploaded.
 
 Every poster is customizable: curated palettes or custom colors, show or hide any stat the run supports (final time, moving time, pace, elevation gain, highest point, fastest and slowest split, splits table, markers, place names), and drag blocks around the sheet. Designs are remembered in your browser only.
 

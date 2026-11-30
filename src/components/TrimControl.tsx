@@ -10,13 +10,14 @@ export function trimMaxM(units: Units): number {
 }
 
 type Props = {
+  disabled?: boolean;
   trimM: number;
   units: Units;
   onChange: (trimM: number) => void;
 };
 
 /** Privacy trim applied to both ends of the route before rendering, export and geocoding. */
-export function TrimControl({ trimM, units, onChange }: Props) {
+export function TrimControl({ disabled = false, trimM, units, onChange }: Props) {
   const id = useId();
   const unit = METERS_PER_UNIT[units];
   const display = trimM / unit;
@@ -40,8 +41,15 @@ export function TrimControl({ trimM, units, onChange }: Props) {
         max={MAX_DISPLAY[units]}
         step={STEP_DISPLAY[units]}
         value={Number(display.toFixed(digits))}
+        disabled={disabled}
+        aria-describedby={disabled ? `${id}-note` : undefined}
         onChange={(e) => onChange(Number(e.target.value) * unit)}
       />
+      {disabled && (
+        <p id={`${id}-note`} className="status">
+          Saved posters keep the trim they were saved with.
+        </p>
+      )}
     </div>
   );
 }

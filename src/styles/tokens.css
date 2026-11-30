@@ -7,6 +7,17 @@
   --rule: #cfc8bb;
   --accent: #d6401f; /* registration red: active state, focus, export */
 
+  /* wall preview scene (room mockup only — not shell chrome) */
+  --wall-warm: #e8e2d6;
+  --wall-sage: #c5ccbc;
+  --wall-charcoal: #3a3c3e;
+  --floor: #b49f82;
+  --sofa: #7f786c;
+  --sofa-shade: #6c665b;
+  --frame-black: #161616;
+  --frame-white: #f6f5f1;
+  --frame-oak: #b58a55;
+
   /* type */
   --font-ui: "Schibsted Grotesk", sans-serif;
   --font-mono: "IBM Plex Mono", monospace;

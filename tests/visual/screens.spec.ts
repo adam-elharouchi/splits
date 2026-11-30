@@ -136,3 +136,68 @@ for (const { w, h } of WIDTHS.filter((v) => v.w !== 768)) {
     );
   });
 }
+
+for (const { w, h } of WIDTHS.filter((v) => v.w !== 768)) {
+  test(`${w} wall + replay`, async ({ page }) => {
+    await open(page, w, h);
+    await page.getByRole("button", { name: /try the boston marathon/i }).click();
+    await waitForPlaces(page);
+
+    await page.getByRole("tab", { name: "Wall" }).click();
+    await page.getByRole("radio", { name: "24×32" }).check();
+    await expect(page.getByText(/poster 24 × 32 in · PNG prints at 150 dpi/)).toBeVisible();
+    await expect(page.getByRole("img", { name: /24 by 32 inches/ })).toBeVisible();
+    await page.screenshot({ path: `screenshots/${w}-wall.png`, fullPage: true });
+
+    await page.getByRole("tab", { name: "Replay" }).click();
+    const replay = page.getByRole("img", { name: /^Replay of Boston Marathon/ });
+    await expect(replay).toHaveAttribute("aria-label", /0\.3 of 26\.2 mi/);
+    await page.getByRole("button", { name: "Play replay" }).click();
+    await page.waitForTimeout(1500);
+    await page.getByRole("button", { name: "Pause" }).click();
+    const label = (await replay.getAttribute("aria-label")) ?? "";
+    const done = Number(/: ([\d.]+) of/.exec(label)?.[1] ?? "0");
+    expect(done).toBeGreaterThan(0.3);
+    await page.getByLabel("Position").fill("600");
+    await expect(replay).toHaveAttribute("aria-label", /race clock 2:/);
+    await page.screenshot({ path: `screenshots/${w}-replay.png`, fullPage: true });
+  });
+}
+
+test("my posters: save, survive a reload, reopen, delete", async ({ page }) => {
+  await open(page, 1440, 900);
+  await page.getByRole("button", { name: /try the boston marathon/i }).click();
+  await waitForPlaces(page);
+  await page.getByRole("radio", { name: /swiss/i }).check();
+  await page.getByRole("button", { name: /^Mint$/ }).click();
+  await page.getByRole("button", { name: "Save to My posters" }).click();
+  await expect(page.getByText("Saved to My posters")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update saved poster" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open Boston Marathon" })).toBeVisible();
+  await page.getByRole("button", { name: "Open Boston Marathon" }).click();
+  await expect(page.getByRole("img", { name: /^Swiss poster: Boston Marathon/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Mint$/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByLabel("Trim start/end")).toBeDisabled();
+  // units still switch on a saved poster
+  await page.getByRole("radio", { name: /km/i }).check();
+  await expect(page.getByRole("img", { name: /42\.2 km/ })).toBeVisible();
+  await page.screenshot({ path: "screenshots/1440-library.png", fullPage: true });
+
+  await page.getByRole("button", { name: "Delete Boston Marathon" }).click();
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByText("Saved posters appear here.")).toBeVisible();
+});
+
+test("wall controls stay reachable on a short desktop screen", async ({ page }) => {
+  await open(page, 1280, 720);
+  await page.getByRole("button", { name: /try the boston marathon/i }).click();
+  await page.getByRole("tab", { name: "Wall" }).click();
+  await page.getByRole("radio", { name: "Oak" }).check();
+  await page.getByRole("radio", { name: "Charcoal" }).check();
+  await expect(page.getByRole("radio", { name: "Oak" })).toBeChecked();
+});
