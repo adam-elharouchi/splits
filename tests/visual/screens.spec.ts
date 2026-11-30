@@ -97,3 +97,42 @@ for (const { w, h } of WIDTHS) {
     });
   }
 }
+
+for (const { w, h } of WIDTHS.filter((v) => v.w !== 768)) {
+  test(`${w} poster-custom`, async ({ page }) => {
+    await open(page, w, h);
+    await page.getByRole("button", { name: /try the boston marathon/i }).click();
+    await waitForPlaces(page);
+    await page.getByRole("radio", { name: /swiss/i }).check();
+    await page.getByRole("button", { name: /^Inverse$/ }).click();
+    await page.getByRole("checkbox", { name: "Elevation gain" }).check();
+    await page.getByRole("checkbox", { name: "Fastest split" }).check();
+    await page.getByRole("checkbox", { name: "Slowest split" }).check();
+
+    // drag the big numeral down; it snaps to the grid and stays inside the margin
+    const numeral = page.locator('.sheet [data-block="numeral"]');
+    await numeral.scrollIntoViewIfNeeded();
+    const box = await numeral.boundingBox();
+    if (!box) throw new Error("numeral not rendered");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 10, box.y + box.height / 2 + 40, { steps: 5 });
+    await page.mouse.up();
+    await expect(numeral).toHaveAttribute("transform", /translate\(\d+ \d+\)/);
+
+    await page.screenshot({ path: `screenshots/${w}-poster-custom.png`, fullPage: true });
+
+    // remembered on this device after a reload
+    await page.reload();
+    await page.getByRole("button", { name: /try the boston marathon/i }).click();
+    await page.getByRole("radio", { name: /swiss/i }).check();
+    await expect(page.getByRole("button", { name: /^Inverse$/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator('.sheet [data-block="numeral"]')).toHaveAttribute(
+      "transform",
+      /translate/,
+    );
+  });
+}

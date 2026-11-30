@@ -6,15 +6,14 @@ import { fitMap, type XY } from "../lib/geo/project";
 import { strokeRuns } from "../lib/geo/segments";
 import { elevationProfile } from "../lib/profile";
 import { markerSize } from "../lib/scale";
-import { averagePace, headlineDistance } from "../lib/splits";
+import { blockTransform } from "../lib/design";
+import { headlineDistance, isPartial, slowestSplit } from "../lib/splits";
+import { statEntries } from "../lib/stats";
 import { METERS_PER_UNIT } from "../lib/types";
 import type { PosterProps } from "./types";
 
-/* Poster palette — a USGS topographic quadrangle. */
-const PAPER = "#EFE6CF";
-const BROWN = "#8A5A2B";
-const GREEN = "#2F4A3A";
-const TEXT = "#3A3A3A";
+/* A USGS topographic quadrangle. Colors come from the design palette:
+   paper, ink (text), accent (contour brown), route (route green). */
 
 const SERIF = "'Source Serif 4', serif"; // quoted: a bare family name can't start with a digit
 const MONO = "IBM Plex Mono";
@@ -29,7 +28,9 @@ const NEAT_W = 900;
 const NEAT_MAX_H = 1000;
 const NEAT_MIN_H = 560;
 const INSET = 60; // route fit inset inside the neatline
-const BLOCK = { x: 660, y: 1196, width: 390, height: 300 }; // title block
+const BLOCK_X = 660;
+const BLOCK_W = 390;
+const BLOCK_BOTTOM = 1496;
 const STROKE = { min: 1.5, max: 7 };
 const MARKER = { base: 11, max: 30 };
 const FT_PER_M = 3.28084;
@@ -45,7 +46,17 @@ function formatMinutes(deg: number): string {
 }
 
 export function Survey(props: PosterProps) {
-  const { points, offsetM, paceNorm, markers, stats, units, title, labels } = props;
+  const { points, offsetM, paceNorm, splits, markers, stats, units, title, labels, design } = props;
+  const { palette: c, show } = design;
+  const PAPER = c.paper;
+  const TEXT = c.ink;
+  const BROWN = c.accent;
+  const GREEN = c.route;
+  const entries = statEntries({ stats, splits, units }, show);
+  // title block grows upward with the number of stat rows
+  const rowCount = entries.length + 1; // + scale
+  const BLOCK = { x: BLOCK_X, width: BLOCK_W, height: 190 + rowCount * 24, y: 0 };
+  BLOCK.y = BLOCK_BOTTOM - BLOCK.height;
   // Fit the neatline to the route: wide courses get a shorter sheet and a big profile.
   const probe = fitMap(points, {
     x: NEAT_X + INSET,
@@ -72,16 +83,18 @@ export function Survey(props: PosterProps) {
   const map = fitMap(points, MAP);
   const xy = points.map(map.project);
   const runs = strokeRuns(xy, paceNorm, STROKE);
-  const marks = layoutMarkers(
-    xy,
-    markers,
-    map.project,
-    (g) => markerSize(g, units, MARKER.base, MARKER.max),
-    10,
-  );
+  const marks = show.markers
+    ? layoutMarkers(
+        xy,
+        markers,
+        map.project,
+        (g) => markerSize(g, units, MARKER.base, MARKER.max),
+        10,
+      )
+    : [];
   const places = layoutLabels(
     xy,
-    labels.map((l) => ({ name: l.name, at: map.project(l) })),
+    show.labels ? labels.map((l) => ({ name: l.name, at: map.project(l) })) : [],
     {
       fontSize: 21,
       charWidth: 0.44,
@@ -118,17 +131,22 @@ export function Survey(props: PosterProps) {
       ticks.push({ x: PROFILE.x + ((k * unitM - offsetM) / shownM) * PROFILE.width, k });
   }
 
+  const slowest = slowestSplit(splits, units);
+  const splitCols = splits.length > 30 ? 4 : 3;
+  const splitRowH = Math.min(
+    20,
+    (BLOCK_BOTTOM - (BLOCK.y + 126)) / Math.ceil(splits.length / splitCols),
+  );
   const headline = headlineDistance(stats);
   const distance = `${formatDistance(headline, units)} ${units.toUpperCase()}`;
-  const pace = averagePace(headline, stats.movingSec, units);
   const date = stats.date ? formatDate(stats.date) : "";
 
   const rows: [string, string][] = [
-    ["DISTANCE", distance],
-    ["MOVING", stats.movingSec === null ? "—" : formatDuration(stats.movingSec)],
-    ["AVG PACE", pace === null ? "—" : `${formatDuration(pace)} /${units.toUpperCase()}`],
+    ...entries.map((e): [string, string] => [e.label.toUpperCase(), e.value]),
     ["SCALE", scale],
   ];
+  const rowsTop = BLOCK.y + 126;
+  const barY = rowsTop + rows.length * 24 + 8;
 
   return (
     <svg
@@ -139,288 +157,326 @@ export function Survey(props: PosterProps) {
     >
       <rect x={0} y={0} width={W} height={H} fill={PAPER} />
 
-      {/* graticule */}
-      <g stroke={BROWN} strokeWidth={0.7} strokeOpacity={0.55}>
-        {latLines.map((lat) => {
-          const y = map.project({ lat, lon: midLon })[1];
-          return <line key={`lat${lat}`} x1={NEAT.x} y1={y} x2={NEAT.x + NEAT.width} y2={y} />;
-        })}
-        {lonLines.map((lon) => {
-          const x = map.project({ lat: midLat, lon })[0];
-          return <line key={`lon${lon}`} x1={x} y1={NEAT.y} x2={x} y2={NEAT.y + NEAT.height} />;
-        })}
-      </g>
-      <g fontFamily={MONO} fontSize={11} fill={TEXT} letterSpacing={0.5}>
-        {latLines.map((lat) => {
-          const y = map.project({ lat, lon: midLon })[1];
-          const label = formatDegrees(lat, "lat");
+      <g data-block="map" transform={blockTransform(design, "map")}>
+        {/* graticule */}
+        {show.graticule && (
+          <g stroke={BROWN} strokeWidth={0.7} strokeOpacity={0.55}>
+            {latLines.map((lat) => {
+              const y = map.project({ lat, lon: midLon })[1];
+              return <line key={`lat${lat}`} x1={NEAT.x} y1={y} x2={NEAT.x + NEAT.width} y2={y} />;
+            })}
+            {lonLines.map((lon) => {
+              const x = map.project({ lat: midLat, lon })[0];
+              return <line key={`lon${lon}`} x1={x} y1={NEAT.y} x2={x} y2={NEAT.y + NEAT.height} />;
+            })}
+          </g>
+        )}
+        {show.graticule && (
+          <g fontFamily={MONO} fontSize={11} fill={TEXT} letterSpacing={0.5}>
+            {latLines.map((lat) => {
+              const y = map.project({ lat, lon: midLon })[1];
+              const label = formatDegrees(lat, "lat");
+              return (
+                <g key={`latl${lat}`}>
+                  <line x1={NEAT.x - 6} y1={y} x2={NEAT.x} y2={y} stroke={TEXT} strokeWidth={1} />
+                  <line
+                    x1={NEAT.x + NEAT.width}
+                    y1={y}
+                    x2={NEAT.x + NEAT.width + 6}
+                    y2={y}
+                    stroke={TEXT}
+                    strokeWidth={1}
+                  />
+                  <text x={NEAT.x - 10} y={y} textAnchor="end" dominantBaseline="central">
+                    {label}
+                  </text>
+                  <text x={NEAT.x + NEAT.width + 10} y={y} dominantBaseline="central">
+                    {label}
+                  </text>
+                </g>
+              );
+            })}
+            {lonLines.map((lon) => {
+              const x = map.project({ lat: midLat, lon })[0];
+              const label = formatDegrees(lon, "lon");
+              return (
+                <g key={`lonl${lon}`}>
+                  <line x1={x} y1={NEAT.y - 6} x2={x} y2={NEAT.y} stroke={TEXT} strokeWidth={1} />
+                  <line
+                    x1={x}
+                    y1={NEAT.y + NEAT.height}
+                    x2={x}
+                    y2={NEAT.y + NEAT.height + 6}
+                    stroke={TEXT}
+                    strokeWidth={1}
+                  />
+                  <text x={x} y={NEAT.y - 14} textAnchor="middle">
+                    {label}
+                  </text>
+                  <text x={x} y={NEAT.y + NEAT.height + 22} textAnchor="middle">
+                    {label}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        )}
+
+        {/* neatline */}
+        <rect
+          x={NEAT.x}
+          y={NEAT.y}
+          width={NEAT.width}
+          height={NEAT.height}
+          fill="none"
+          stroke={TEXT}
+          strokeWidth={1.6}
+        />
+
+        {/* route — stroke width tracks pace */}
+        <g fill="none" stroke={GREEN} strokeLinecap="round" strokeLinejoin="round">
+          {runs.map((r) => (
+            <path key={r.from} d={r.d} strokeWidth={r.width} />
+          ))}
+        </g>
+
+        {/* split markers as benchmarks — size tracks climb */}
+        {marks.map((m) => {
+          const [x, y] = m.dot;
+          const [tx, ty] = m.text;
+          const size = m.size;
           return (
-            <g key={`latl${lat}`}>
-              <line x1={NEAT.x - 6} y1={y} x2={NEAT.x} y2={y} stroke={TEXT} strokeWidth={1} />
-              <line
-                x1={NEAT.x + NEAT.width}
-                y1={y}
-                x2={NEAT.x + NEAT.width + 6}
-                y2={y}
-                stroke={TEXT}
-                strokeWidth={1}
-              />
-              <text x={NEAT.x - 10} y={y} textAnchor="end" dominantBaseline="central">
-                {label}
-              </text>
-              <text x={NEAT.x + NEAT.width + 10} y={y} dominantBaseline="central">
-                {label}
+            <g key={m.index}>
+              <circle cx={x} cy={y} r={3.5} fill={PAPER} stroke={BROWN} strokeWidth={1.4} />
+              <text
+                x={tx}
+                y={ty}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontFamily={MONO}
+                fontSize={size}
+                fill={BROWN}
+              >
+                {m.index}
               </text>
             </g>
           );
         })}
-        {lonLines.map((lon) => {
-          const x = map.project({ lat: midLat, lon })[0];
-          const label = formatDegrees(lon, "lon");
-          return (
-            <g key={`lonl${lon}`}>
-              <line x1={x} y1={NEAT.y - 6} x2={x} y2={NEAT.y} stroke={TEXT} strokeWidth={1} />
-              <line
-                x1={x}
-                y1={NEAT.y + NEAT.height}
-                x2={x}
-                y2={NEAT.y + NEAT.height + 6}
-                stroke={TEXT}
-                strokeWidth={1}
-              />
-              <text x={x} y={NEAT.y - 14} textAnchor="middle">
-                {label}
-              </text>
-              <text x={x} y={NEAT.y + NEAT.height + 22} textAnchor="middle">
-                {label}
-              </text>
-            </g>
-          );
-        })}
-      </g>
 
-      {/* neatline */}
-      <rect
-        x={NEAT.x}
-        y={NEAT.y}
-        width={NEAT.width}
-        height={NEAT.height}
-        fill="none"
-        stroke={TEXT}
-        strokeWidth={1.6}
-      />
-
-      {/* route — stroke width tracks pace */}
-      <g fill="none" stroke={GREEN} strokeLinecap="round" strokeLinejoin="round">
-        {runs.map((r) => (
-          <path key={r.from} d={r.d} strokeWidth={r.width} />
+        {/* place names, italic like a quad sheet (OpenStreetMap) */}
+        {places.map((p) => (
+          <text
+            key={`${p.name}-${p.x}`}
+            x={p.x}
+            y={p.y}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontFamily={SERIF}
+            fontStyle="italic"
+            fontSize={21}
+            fill={TEXT}
+          >
+            {p.name}
+          </text>
         ))}
       </g>
 
-      {/* split markers as benchmarks — size tracks climb */}
-      {marks.map((m) => {
-        const [x, y] = m.dot;
-        const [tx, ty] = m.text;
-        const size = m.size;
-        return (
-          <g key={m.index}>
-            <circle cx={x} cy={y} r={3.5} fill={PAPER} stroke={BROWN} strokeWidth={1.4} />
-            <text
-              x={tx}
-              y={ty}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontFamily={MONO}
-              fontSize={size}
-              fill={BROWN}
-            >
-              {m.index}
-            </text>
-          </g>
-        );
-      })}
-
-      {/* place names, italic like a quad sheet (OpenStreetMap) */}
-      {places.map((p) => (
-        <text
-          key={`${p.name}-${p.x}`}
-          x={p.x}
-          y={p.y}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontFamily={SERIF}
-          fontStyle="italic"
-          fontSize={21}
-          fill={TEXT}
-        >
-          {p.name}
-        </text>
-      ))}
-
       {/* hachured elevation profile */}
-      <text
-        x={PROFILE.x}
-        y={PROFILE.y - 26}
-        fontFamily={MONO}
-        fontSize={12}
-        letterSpacing={2}
-        fill={TEXT}
-      >
-        {`ELEVATION PROFILE · ${eleUnit}`}
-      </text>
-      {profile ? (
-        <g>
-          <g stroke={BROWN} strokeWidth={0.8}>
-            {profile.hachures.map(([a, b]) => (
-              <line key={a[0]} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+      {show.profile && (
+        <g data-block="profile" transform={blockTransform(design, "profile")}>
+          <text
+            x={PROFILE.x}
+            y={PROFILE.y - 26}
+            fontFamily={MONO}
+            fontSize={12}
+            letterSpacing={2}
+            fill={TEXT}
+          >
+            {`ELEVATION PROFILE · ${eleUnit}`}
+          </text>
+          {profile ? (
+            <g>
+              <g stroke={BROWN} strokeWidth={0.8}>
+                {profile.hachures.map(([a, b]) => (
+                  <line key={a[0]} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+                ))}
+              </g>
+              <path d={pathOf(profile.line) ?? ""} fill="none" stroke={BROWN} strokeWidth={1.6} />
+              <g fontFamily={MONO} fontSize={10} fill={TEXT}>
+                <text x={PROFILE.x + PROFILE.width + 8} y={PROFILE.y + 4}>
+                  {Math.round(toDisplay(Math.max(profile.max, profile.min + 10)))}
+                </text>
+                <text x={PROFILE.x + PROFILE.width + 8} y={PROFILE.y + PROFILE.height}>
+                  {Math.round(toDisplay(profile.min))}
+                </text>
+              </g>
+            </g>
+          ) : (
+            <text
+              x={PROFILE.x}
+              y={PROFILE.y + PROFILE.height / 2}
+              fontFamily={MONO}
+              fontSize={12}
+              letterSpacing={2}
+              fill={TEXT}
+            >
+              NO ELEVATION IN FILE
+            </text>
+          )}
+          <line
+            x1={PROFILE.x}
+            y1={PROFILE.y + PROFILE.height}
+            x2={PROFILE.x + PROFILE.width}
+            y2={PROFILE.y + PROFILE.height}
+            stroke={TEXT}
+            strokeWidth={1}
+          />
+          <g fontFamily={MONO} fontSize={10} fill={TEXT}>
+            {ticks.map(({ x, k }) => (
+              <g key={k}>
+                <line
+                  x1={x}
+                  y1={PROFILE.y + PROFILE.height}
+                  x2={x}
+                  y2={PROFILE.y + PROFILE.height + (k % 5 === 0 ? 8 : 4)}
+                  stroke={TEXT}
+                  strokeWidth={1}
+                />
+                {k % 5 === 0 && (
+                  <text x={x} y={PROFILE.y + PROFILE.height + 22} textAnchor="middle">
+                    {k}
+                  </text>
+                )}
+              </g>
             ))}
           </g>
-          <path d={pathOf(profile.line) ?? ""} fill="none" stroke={BROWN} strokeWidth={1.6} />
-          <g fontFamily={MONO} fontSize={10} fill={TEXT}>
-            <text x={PROFILE.x + PROFILE.width + 8} y={PROFILE.y + 4}>
-              {Math.round(toDisplay(Math.max(profile.max, profile.min + 10)))}
-            </text>
-            <text x={PROFILE.x + PROFILE.width + 8} y={PROFILE.y + PROFILE.height}>
-              {Math.round(toDisplay(profile.min))}
-            </text>
-          </g>
         </g>
-      ) : (
+      )}
+
+      {/* title block */}
+      <g data-block="block" transform={blockTransform(design, "block")}>
+        <rect
+          x={BLOCK.x}
+          y={BLOCK.y}
+          width={BLOCK.width}
+          height={BLOCK.height}
+          fill="none"
+          stroke={TEXT}
+          strokeWidth={1.2}
+        />
+        {show.title && (
+          <text
+            x={BLOCK.x + 20}
+            y={BLOCK.y + 50}
+            fontFamily={SERIF}
+            fontStyle="italic"
+            fontSize={title.length > 18 ? 28 : 36}
+            fill={TEXT}
+          >
+            {title}
+          </text>
+        )}
         <text
-          x={PROFILE.x}
-          y={PROFILE.y + PROFILE.height / 2}
+          x={BLOCK.x + 20}
+          y={BLOCK.y + 78}
           fontFamily={MONO}
-          fontSize={12}
+          fontSize={11}
           letterSpacing={2}
           fill={TEXT}
         >
-          NO ELEVATION IN FILE
+          {`ROUTE SHEET${date && show.date ? ` · ${date}` : ""}`}
         </text>
-      )}
-      <line
-        x1={PROFILE.x}
-        y1={PROFILE.y + PROFILE.height}
-        x2={PROFILE.x + PROFILE.width}
-        y2={PROFILE.y + PROFILE.height}
-        stroke={TEXT}
-        strokeWidth={1}
-      />
-      <g fontFamily={MONO} fontSize={10} fill={TEXT}>
-        {ticks.map(({ x, k }) => (
-          <g key={k}>
-            <line
-              x1={x}
-              y1={PROFILE.y + PROFILE.height}
-              x2={x}
-              y2={PROFILE.y + PROFILE.height + (k % 5 === 0 ? 8 : 4)}
-              stroke={TEXT}
-              strokeWidth={1}
-            />
-            {k % 5 === 0 && (
-              <text x={x} y={PROFILE.y + PROFILE.height + 22} textAnchor="middle">
+        <line
+          x1={BLOCK.x + 20}
+          y1={BLOCK.y + 96}
+          x2={BLOCK.x + BLOCK.width - 20}
+          y2={BLOCK.y + 96}
+          stroke={TEXT}
+          strokeWidth={0.8}
+        />
+        <g fontFamily={MONO} fontSize={13} fill={TEXT}>
+          {rows.map(([k, v], i) => (
+            <g key={k}>
+              <text x={BLOCK.x + 20} y={rowsTop + i * 24} letterSpacing={1.5} fontSize={11}>
                 {k}
               </text>
-            )}
-          </g>
-        ))}
-      </g>
-
-      {/* title block */}
-      <rect
-        x={BLOCK.x}
-        y={BLOCK.y}
-        width={BLOCK.width}
-        height={BLOCK.height}
-        fill="none"
-        stroke={TEXT}
-        strokeWidth={1.2}
-      />
-      <text
-        x={BLOCK.x + 20}
-        y={BLOCK.y + 50}
-        fontFamily={SERIF}
-        fontStyle="italic"
-        fontSize={title.length > 18 ? 28 : 36}
-        fill={TEXT}
-      >
-        {title}
-      </text>
-      <text
-        x={BLOCK.x + 20}
-        y={BLOCK.y + 78}
-        fontFamily={MONO}
-        fontSize={11}
-        letterSpacing={2}
-        fill={TEXT}
-      >
-        {`ROUTE SHEET${date ? ` · ${date}` : ""}`}
-      </text>
-      <line
-        x1={BLOCK.x + 20}
-        y1={BLOCK.y + 96}
-        x2={BLOCK.x + BLOCK.width - 20}
-        y2={BLOCK.y + 96}
-        stroke={TEXT}
-        strokeWidth={0.8}
-      />
-      <g fontFamily={MONO} fontSize={13} fill={TEXT}>
-        {rows.map(([k, v], i) => (
-          <g key={k}>
-            <text x={BLOCK.x + 20} y={BLOCK.y + 126 + i * 26} letterSpacing={1.5} fontSize={11}>
-              {k}
-            </text>
-            <text x={BLOCK.x + 140} y={BLOCK.y + 126 + i * 26}>
-              {v}
-            </text>
-          </g>
-        ))}
-      </g>
-      {/* scale bar */}
-      <g transform={`translate(${BLOCK.x + 20} ${BLOCK.y + 248})`}>
-        {[0, 1, 2, 3].map((i) => (
-          <rect
-            key={i}
-            x={(i * barLen * barScale) / 4}
-            y={0}
-            width={(barLen * barScale) / 4}
-            height={6}
-            fill={i % 2 === 0 ? TEXT : PAPER}
-            stroke={TEXT}
-            strokeWidth={0.8}
-          />
-        ))}
-        <g fontFamily={MONO} fontSize={10} fill={TEXT}>
-          <text x={0} y={22}>
-            0
-          </text>
-          <text x={barLen * barScale + 6} y={7}>
-            {`${barScale} ${units.toUpperCase()}`}
-          </text>
+              <text x={BLOCK.x + 160} y={rowsTop + i * 24}>
+                {v}
+              </text>
+            </g>
+          ))}
         </g>
+        {/* scale bar */}
+        <g transform={`translate(${BLOCK.x + 20} ${barY})`}>
+          {[0, 1, 2, 3].map((i) => (
+            <rect
+              key={i}
+              x={(i * barLen * barScale) / 4}
+              y={0}
+              width={(barLen * barScale) / 4}
+              height={6}
+              fill={i % 2 === 0 ? TEXT : PAPER}
+              stroke={TEXT}
+              strokeWidth={0.8}
+            />
+          ))}
+          <g fontFamily={MONO} fontSize={10} fill={TEXT}>
+            <text x={0} y={22}>
+              0
+            </text>
+            <text x={barLen * barScale + 6} y={7}>
+              {`${barScale} ${units.toUpperCase()}`}
+            </text>
+          </g>
+        </g>
+        <text
+          x={BLOCK.x + 20}
+          y={BLOCK.y + BLOCK.height - 14}
+          fontFamily={MONO}
+          fontSize={9.5}
+          letterSpacing={1}
+          fill={TEXT}
+        >
+          LINE WEIGHT · PACE — FIGURE SIZE · CLIMB
+        </text>
       </g>
-      <text
-        x={BLOCK.x + 20}
-        y={BLOCK.y + BLOCK.height - 14}
-        fontFamily={MONO}
-        fontSize={9.5}
-        letterSpacing={1}
-        fill={TEXT}
-      >
-        LINE WEIGHT · PACE — FIGURE SIZE · CLIMB
-      </text>
 
       {/* map notes, lower left (compact layout only) */}
       {compact && (
-        <g fontFamily={MONO} fontSize={11} letterSpacing={1.5} fill={TEXT}>
-          {[
-            "MERCATOR PROJECTION · WGS 84",
-            `GRATICULE ${formatMinutes(latStep)}`,
-            "ROUTE TRIMMED AT BOTH ENDS",
-          ].map((t, i) => (
-            <text key={t} x={NEAT_X} y={BLOCK.y + 22 + i * 22}>
-              {t}
-            </text>
-          ))}
+        <g data-block="notes" transform={blockTransform(design, "notes")}>
+          <g fontFamily={MONO} fontSize={11} letterSpacing={1.5} fill={TEXT}>
+            {[
+              "MERCATOR PROJECTION · WGS 84",
+              ...(show.graticule ? [`GRATICULE ${formatMinutes(latStep)}`] : []),
+              "ROUTE TRIMMED AT BOTH ENDS",
+            ].map((t, i) => (
+              <text key={t} x={NEAT_X} y={BLOCK.y + 22 + i * 22}>
+                {t}
+              </text>
+            ))}
+          </g>
+          {show.splits && (
+            <g fontFamily={MONO} fill={TEXT}>
+              <text x={NEAT_X} y={BLOCK.y + 104} fontSize={11} letterSpacing={2}>
+                {`SPLITS · ${units.toUpperCase()}`}
+              </text>
+              {splits.map((s, i) => {
+                const perCol = Math.ceil(splits.length / splitCols);
+                const x = NEAT_X + Math.floor(i / perCol) * (450 / splitCols);
+                const y = BLOCK.y + 126 + (i % perCol) * splitRowH;
+                return (
+                  <g key={s.index} fontSize={Math.min(12, splitRowH * 0.8)}>
+                    <text x={x} y={y} fill={BROWN}>
+                      {isPartial(s, units) ? "FIN" : String(s.index).padStart(2, "0")}
+                    </text>
+                    <text x={x + 30} y={y} fill={s.index === slowest ? BROWN : TEXT}>
+                      {s.seconds === null ? "—" : formatDuration(s.seconds)}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
         </g>
       )}
 

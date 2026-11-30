@@ -8,7 +8,7 @@ A generative design engine that maps performance data onto visual weight: drop a
 
 Everything runs in the browser. No accounts, no backend.
 
-> Status: session 6. Drop a GPX file, or try the Boston Marathon, pick Bib, Survey or Swiss, and export a 300 dpi PNG (3600 × 4800) or a print SVG with fonts embedded. Neighborhood names come from OpenStreetMap.
+> Status: session 7. Drop a GPX file, or try the Boston Marathon, pick Bib, Survey or Swiss, then make it yours: palettes or custom colors, show or hide any stat (final time, pace, gain, fastest split…), and drag blocks around the sheet. Export a 300 dpi PNG or a print SVG with fonts embedded. Your design is remembered in this browser only.
 
 Live: https://adam-elharouchi.github.io/splits/
 

@@ -8,7 +8,7 @@ Splits turns a GPX file from a run into a print-quality generative poster. The r
 - **Elevation → type size.** Mile/km markers grow on climbs, scaled by that split's elevation gain.
 - **Place → labels.** Neighborhood names along the route come from OpenStreetMap reverse geocoding.
 
-Everything runs client-side. No accounts, no backend, no stored user data.
+Everything runs client-side. No accounts, no backend, no stored user data (design preferences and the geocode cache stay in the browser's localStorage).
 
 Demo moment (under 60 seconds): drop `fixtures/boston-2026.gpx`, see the Boston Marathon render as a poster, switch between 3 styles, export a 300 dpi PNG.
 
@@ -185,6 +185,7 @@ type PosterProps = {
 - **Survey neatline fits the route.** Wide courses get a shorter map frame (min 560 units) and a full-width hachured profile above the title block, with map notes lower-left; tall courses keep the full frame with the profile beside the title block.
 - **Place labels.** `src/lib/geocode/nominatim.ts` samples 8 points evenly along the TRIMMED route, rounds them to 3 decimals (cache key and request alike), runs requests one at a time ≥1 s apart, caches in memory and `localStorage` (`splits:geo:` prefix), and never throws except on abort. App looks labels up 600 ms after the poster renders and cancels on trim or file change. `layoutLabels` (`src/lib/geo/labels.ts`) places names beside the route, avoiding the line, split markers and each other, and skips any that don't fit. Styles: Bib mono 500 uppercase ink, Survey Source Serif italic, Swiss Grotesk 400. The screenshot loop stubs Nominatim by longitude with towns along the Boston course.
 - **Export.** `src/lib/export/fonts.ts` lists exactly the faces each style uses (latin + latin-ext woff2 via `?url`) and inlines them as base64 `@font-face` with Fontsource's unicode ranges; any failed font cancels the export. `svg.ts` clones the live SVG, sets 12in × 16in, embeds the CSS in `<defs><style>` and rejects foreignObject/external refs. `png.ts` loads that SVG as an image, waits two frames, draws onto 3600 × 4800 and reports `decode`, `canvas-limit`, `tainted` or `memory`. PNG is disabled on iOS. `tests/visual/export.spec.ts` checks the downloads: fonts embedded, standalone SVG loads them offline, PNG IHDR is 3600 × 4800.
+- **Customization (session 7, requested by Adam).** Each style has a `Design` (`src/lib/design.ts`): a palette (paper, ink, accent, route, muted) chosen from curated presets or custom color pickers; show/hide toggles for every element and every stat the run supports (distance, final/elapsed time, moving time, avg pace, elevation gain, highest point, fastest and slowest split, splits table, markers, place names, profile, graticule, Bib furniture); and per-block offsets. Blocks are `<g data-block>` groups dragged on the proof, snapped to 10 units and clamped inside the 80-unit margin; `data-block` is stripped on export, transforms stay. Designs persist in `localStorage` (`splits:design:v1`) only, never sent anywhere. This amends "no stored user data": design preferences stay on the device. The OSM attribution footer can't be hidden or moved. On screens under 1024 px the loaded proof is sticky at the top so changes stay visible.
 - **Hosting is GitHub Pages for now, Render later**, never Vercel.
 
 ### Privacy trim

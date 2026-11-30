@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useEffect, useMemo, useReducer, useRef, type PointerEvent } from "react";
 import bostonUrl from "../fixtures/boston-2026.gpx?url";
 import { BibField } from "./components/BibField";
+import { DesignPanel } from "./components/DesignPanel";
 import { Dropzone } from "./components/Dropzone";
 import { ExportBar } from "./components/ExportBar";
 import { ProofSpec } from "./components/ProofSpec";
@@ -16,6 +17,19 @@ import {
   posterSvgFile,
 } from "./lib/export/poster";
 import { isIOS, PNG_SIZE } from "./lib/export/png";
+import {
+  clampOffset,
+  defaultDesign,
+  mix,
+  parseDesigns,
+  PRESETS,
+  snap,
+  STORAGE_KEY,
+  type Designs,
+  type ElementId,
+  type Offset,
+  type Palette,
+} from "./lib/design";
 import { abortableSleep, createGeocoder } from "./lib/geocode/nominatim";
 import { GpxError, parseGpx } from "./lib/gpx/parse";
 import { trimByDistance } from "./lib/gpx/trim";
@@ -74,6 +88,7 @@ type State = {
   places: PlacesStatus;
   exportBusy: boolean;
   exportStatus: string | null;
+  designs: Designs;
 };
 
 type Action =
@@ -88,7 +103,13 @@ type Action =
   | { type: "placesStart" }
   | { type: "placesDone"; labels: Label[]; city: string | null }
   | { type: "placesFailed" }
-  | { type: "export"; busy: boolean; status: string | null };
+  | { type: "export"; busy: boolean; status: string | null }
+  | { type: "preset"; presetId: string }
+  | { type: "color"; key: Exclude<keyof Palette, "muted">; value: string }
+  | { type: "toggle"; id: ElementId; on: boolean }
+  | { type: "offset"; block: string; offset: Offset }
+  | { type: "resetLayout" }
+  | { type: "resetDesign" };
 
 const noPlaces: Pick<State, "labels" | "city" | "places"> = {
   labels: [],
@@ -108,7 +129,28 @@ const initial: State = {
   ...noPlaces,
   exportBusy: false,
   exportStatus: null,
+  designs: parseDesigns(readStoredDesigns()),
 };
+
+function readStoredDesigns(): string | null {
+  try {
+    return safeStorage()?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Apply a change to the current style's design; any change clears a stale export status. */
+function withDesign(
+  state: State,
+  change: (d: State["designs"][PosterStyleId]) => State["designs"][PosterStyleId],
+): State {
+  return {
+    ...state,
+    exportStatus: null,
+    designs: { ...state.designs, [state.style]: change(state.designs[state.style]) },
+  };
+}
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -149,6 +191,34 @@ function reducer(state: State, action: Action): State {
       return { ...state, labels: [], places: "failed" };
     case "export":
       return { ...state, exportBusy: action.busy, exportStatus: action.status };
+    case "preset": {
+      const preset = PRESETS[state.style].find((p) => p.id === action.presetId);
+      if (!preset) return state;
+      return withDesign(state, (d) => ({
+        ...d,
+        presetId: preset.id,
+        palette: { ...preset.palette },
+      }));
+    }
+    case "color":
+      return withDesign(state, (d) => {
+        const palette = { ...d.palette, [action.key]: action.value };
+        if (action.key === "ink" || action.key === "paper") {
+          palette.muted = mix(palette.ink, palette.paper, 0.45);
+        }
+        return { ...d, presetId: null, palette };
+      });
+    case "toggle":
+      return withDesign(state, (d) => ({ ...d, show: { ...d.show, [action.id]: action.on } }));
+    case "offset":
+      return withDesign(state, (d) => ({
+        ...d,
+        offsets: { ...d.offsets, [action.block]: action.offset },
+      }));
+    case "resetLayout":
+      return withDesign(state, (d) => ({ ...d, offsets: {} }));
+    case "resetDesign":
+      return withDesign(state, () => defaultDesign(state.style));
   }
 }
 
@@ -166,6 +236,68 @@ function Poster({ style, props }: { style: PosterStyleId; props: PosterProps }) 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initial);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    block: string;
+    x: number;
+    y: number;
+    base: Offset;
+    box: { x: number; y: number; width: number; height: number };
+    scale: number;
+  } | null>(null);
+
+  // Remember designs on this device only.
+  const { designs } = state;
+  useEffect(() => {
+    try {
+      safeStorage()?.setItem(STORAGE_KEY, JSON.stringify(designs));
+    } catch {
+      // storage full or disabled: designs just won't persist
+    }
+  }, [designs]);
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!(e.target instanceof Element)) return;
+    const el = e.target.closest("[data-block]");
+    const svg = sheetRef.current?.querySelector("svg");
+    if (!(el instanceof SVGGraphicsElement) || !svg) return;
+    const block = el.getAttribute("data-block");
+    if (!block) return;
+    const bbox = el.getBBox();
+    dragRef.current = {
+      block,
+      x: e.clientX,
+      y: e.clientY,
+      base: state.designs[state.style].offsets[block] ?? { dx: 0, dy: 0 },
+      box: { x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height },
+      scale: 1200 / svg.getBoundingClientRect().width,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.classList.add("is-dragging");
+    e.preventDefault();
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const raw = {
+      dx: snap(d.base.dx + (e.clientX - d.x) * d.scale),
+      dy: snap(d.base.dy + (e.clientY - d.y) * d.scale),
+    };
+    const offset = clampOffset(d.box, raw);
+    const current = state.designs[state.style].offsets[d.block];
+    if (!current || current.dx !== offset.dx || current.dy !== offset.dy) {
+      dispatch({ type: "offset", block: d.block, offset });
+    }
+  };
+
+  const endDrag = (e: PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    e.currentTarget.classList.remove("is-dragging");
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
 
   const load = async (source: Source, read: () => Promise<string>) => {
     dispatch({ type: "loadStart", source });
@@ -224,6 +356,7 @@ export function App() {
         ...result.poster,
         bib: state.bib || null,
         labels: state.labels,
+        design: state.designs[state.style],
         title: result.race
           ? result.poster.title
           : defaultTitle({
@@ -283,6 +416,11 @@ export function App() {
   return (
     <ProofTable
       sheetRef={sheetRef}
+      sheetHandlers={
+        poster
+          ? { onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag }
+          : undefined
+      }
       hasProof={poster !== null}
       sheet={sheet}
       controls={
@@ -309,6 +447,17 @@ export function App() {
             <p className="status" role="status">
               {note}
             </p>
+          )}
+          {poster && (
+            <DesignPanel
+              style={state.style}
+              design={state.designs[state.style]}
+              onPreset={(presetId) => dispatch({ type: "preset", presetId })}
+              onColor={(key, value) => dispatch({ type: "color", key, value })}
+              onToggle={(id, on) => dispatch({ type: "toggle", id, on })}
+              onResetLayout={() => dispatch({ type: "resetLayout" })}
+              onResetDesign={() => dispatch({ type: "resetDesign" })}
+            />
           )}
           <ProofSpec
             proof={poster}

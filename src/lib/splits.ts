@@ -15,6 +15,16 @@ export function slowestSplit(splits: readonly Split[], units: Units): number | n
   return worst?.index ?? null;
 }
 
+/** Index of the fastest complete, timed split; null when there is none. */
+export function fastestSplit(splits: readonly Split[], units: Units): number | null {
+  let best: Split | null = null;
+  for (const s of splits) {
+    if (s.paceSecPerUnit === null || isPartial(s, units)) continue;
+    if (!best || s.paceSecPerUnit < (best.paceSecPerUnit ?? Infinity)) best = s;
+  }
+  return best?.index ?? null;
+}
+
 /** The distance a poster headlines: the official race distance when known, else GPS. */
 export function headlineDistance(stats: RunStats): number {
   return stats.officialM ?? stats.distanceM;

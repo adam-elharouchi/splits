@@ -29,6 +29,8 @@ export function assertSelfContained(svg: string): void {
 export function serializePoster(svg: SVGSVGElement, fontCss: string): string {
   const clone = svg.cloneNode(true);
   if (!(clone instanceof SVGSVGElement)) throw new Error("Poster is not an <svg> element");
+  // editing hooks never leave the app
+  clone.querySelectorAll("[data-block]").forEach((el) => el.removeAttribute("data-block"));
   clone.setAttribute("xmlns", SVG_NS);
   clone.setAttribute("width", PRINT_SIZE.width);
   clone.setAttribute("height", PRINT_SIZE.height);

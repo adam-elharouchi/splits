@@ -15,7 +15,8 @@ import {
 export type BuildOptions = { units: Units; trimM: number };
 
 export type BuildResult =
-  { ok: true; poster: PosterProps; race: string | null } | { ok: false; reason: "too-short" };
+  | { ok: true; poster: Omit<PosterProps, "design">; race: string | null }
+  | { ok: false; reason: "too-short" };
 
 /**
  * Parsed track → everything a poster needs.
@@ -56,6 +57,8 @@ export function buildPosterData(parsed: ParsedTrack, { units, trimM }: BuildOpti
   }
 
   const date = points.find((p) => p.time !== null)?.time ?? null;
+  const lastTime = [...points].reverse().find((p) => p.time !== null)?.time ?? null;
+  const eleValues = eles.filter((e): e is number => e !== null);
   const race = detectRace(points[points.length - 1], total);
 
   return {
@@ -71,6 +74,9 @@ export function buildPosterData(parsed: ParsedTrack, { units, trimM }: BuildOpti
         distanceM: total,
         officialM: race ? MARATHON_M : null,
         movingSec: clock ? (clock[clock.length - 1] ?? null) : null,
+        elapsedSec: date && lastTime ? (lastTime.getTime() - date.getTime()) / 1000 : null,
+        gainM: splits.reduce((sum, s) => sum + s.gain, 0),
+        maxEleM: eleValues.length ? Math.max(...eleValues) : null,
         date,
         hasTime: parsed.hasTime,
         hasEle: parsed.hasEle,

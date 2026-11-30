@@ -27,7 +27,16 @@ describe("splits", () => {
   });
 
   it("headlines the official distance when known", () => {
-    const base = { distanceM: 42_480, movingSec: 1, date: null, hasTime: true, hasEle: true };
+    const base = {
+      distanceM: 42_480,
+      movingSec: 1,
+      elapsedSec: 1,
+      gainM: 0,
+      maxEleM: null,
+      date: null,
+      hasTime: true,
+      hasEle: true,
+    };
     expect(headlineDistance({ ...base, officialM: 42_195 })).toBe(42_195);
     expect(headlineDistance({ ...base, officialM: null })).toBe(42_480);
   });

@@ -1,3 +1,5 @@
+import type { Design } from "./design";
+
 export type Units = "mi" | "km";
 
 export type LatLon = { lat: number; lon: number };
@@ -29,6 +31,12 @@ export type RunStats = {
   /** Official race distance when the run matched a known race (42,195 m), else null. */
   officialM: number | null;
   movingSec: number | null;
+  /** First to last timestamp, pauses included: the "final time". */
+  elapsedSec: number | null;
+  /** Total positive elevation change (smoothed, 1 m noise floor), meters. */
+  gainM: number;
+  /** Highest smoothed elevation, meters; null without elevation. */
+  maxEleM: number | null;
   date: Date | null;
   hasTime: boolean;
   hasEle: boolean;
@@ -61,6 +69,8 @@ export type PosterProps = {
   labels: Label[];
   /** Race bib number entered by the runner (digits), or null. */
   bib: string | null;
+  /** Palette, visible elements and block offsets chosen by the runner. */
+  design: Design;
 };
 
 export type PosterStyleId = "bib" | "survey" | "swiss";
