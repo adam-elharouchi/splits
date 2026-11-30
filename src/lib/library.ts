@@ -149,18 +149,28 @@ export function indexedDbStore(idb: IDBFactory | undefined = globalThis.indexedD
     });
     return dbPromise;
   };
-  const tx = async (mode: IDBTransactionMode) =>
+  const store = async (mode: IDBTransactionMode) =>
     (await db()).transaction(STORE, mode).objectStore(STORE);
+  /** Resolve only once the write has committed, so a reload right after can't lose it. */
+  const write = async (op: (s: IDBObjectStore) => IDBRequest) => {
+    const t = (await db()).transaction(STORE, "readwrite");
+    op(t.objectStore(STORE));
+    await new Promise<void>((resolve, reject) => {
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error);
+    });
+  };
   return {
     async list() {
-      const all = await request((await tx("readonly")).getAll());
+      const all = await request((await store("readonly")).getAll());
       return all.filter(isSavedPoster).sort((a, b) => b.savedAt - a.savedAt);
     },
     async put(entry) {
-      await request((await tx("readwrite")).put(entry));
+      await write((st) => st.put(entry));
     },
     async remove(id) {
-      await request((await tx("readwrite")).delete(id));
+      await write((st) => st.delete(id));
     },
   };
 }
