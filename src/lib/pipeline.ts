@@ -1,8 +1,7 @@
 import { computeSplits, movingClock, paceSeries, pointAtDistance } from "./gpx/metrics";
-import { clampToPercentiles, normalize, rollingMedian } from "./gpx/smooth";
+import { clampToPercentiles, quintileBuckets, rollingMedian } from "./gpx/smooth";
 import { trimByDistance } from "./gpx/trim";
 import { MARATHON_M, detectRace } from "./races";
-import { paceCurve } from "./scale";
 import { defaultTitle } from "./title";
 import {
   METERS_PER_UNIT,
@@ -43,8 +42,9 @@ export function buildPosterData(parsed: ParsedTrack, { units, trimM }: BuildOpti
   let paceNorm: number[] | null = null;
   if (pace) {
     const shown = trimmed.sourceIndex.map((i) => pace[i] ?? Number.POSITIVE_INFINITY);
-    const { values, lo, hi } = clampToPercentiles(shown);
-    paceNorm = normalize(values, lo, hi).map(paceCurve);
+    const { values } = clampToPercentiles(shown);
+    // 5 stepped widths by pace quintile, after the p5–p95 clamp (0 = fastest, 1 = slowest)
+    paceNorm = quintileBuckets(values).map((b) => b / 4);
   }
 
   const unit = METERS_PER_UNIT[units];

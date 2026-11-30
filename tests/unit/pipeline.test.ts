@@ -119,6 +119,13 @@ describe("buildPosterData", () => {
     expect(r.poster.splits.every((s) => s.gain === 0)).toBe(true);
   });
 
+  it("emits only the five quintile steps", () => {
+    const r = buildPosterData(parseGpx(cases.climb()), opts);
+    if (!r.ok) throw new Error("expected ok");
+    const steps = new Set(r.poster.paceNorm ?? []);
+    for (const v of steps) expect([0, 0.25, 0.5, 0.75, 1]).toContain(v);
+  });
+
   it("keeps normalized pace inside 0..1 even with a GPS spike", () => {
     const r = buildPosterData(parseGpx(cases.spike()), opts);
     if (!r.ok) throw new Error("expected ok");

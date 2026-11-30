@@ -10,6 +10,7 @@ import { blockTransform } from "../lib/design";
 import { isPartial, slowestSplit } from "../lib/splits";
 import { ariaSummary, statEntries } from "../lib/stats";
 import { METERS_PER_UNIT } from "../lib/types";
+import { PaceLegend } from "./PaceLegend";
 import type { PosterProps } from "./types";
 
 /* A USGS topographic quadrangle. Colors come from the design palette:
@@ -31,7 +32,8 @@ const INSET = 60; // route fit inset inside the neatline
 const BLOCK_X = 660;
 const BLOCK_W = 390;
 const BLOCK_BOTTOM = 1496;
-const STROKE = { min: 1.5, max: 7 };
+/** Line weight by pace quintile, fastest → slowest (viewBox units). */
+export const STROKE = [1.5, 2.5, 4, 5.5, 7] as const;
 const MARKER = { base: 11, max: 30 };
 const FT_PER_M = 3.28084;
 
@@ -89,7 +91,7 @@ export function Survey(props: PosterProps) {
         markers,
         map.project,
         (g) => markerSize(g, units, MARKER.base, MARKER.max),
-        10,
+        { runs },
       )
     : [];
   const places = layoutLabels(
@@ -100,7 +102,9 @@ export function Survey(props: PosterProps) {
       charWidth: 0.44,
       offsets: [24, 40],
       frame: { x: NEAT.x + 10, y: NEAT.y + 10, w: NEAT.width - 20, h: NEAT.height - 20 },
-      taken: marks.flatMap((m) => [m.box, boxAround(m.dot, 6)]),
+      taken: marks.flatMap((m) =>
+        m.hidden ? [boxAround(m.dot, 6)] : [m.box, boxAround(m.dot, 6)],
+      ),
     },
   );
 
@@ -246,17 +250,19 @@ export function Survey(props: PosterProps) {
           return (
             <g key={m.index}>
               <circle cx={x} cy={y} r={3.5} fill={PAPER} stroke={BROWN} strokeWidth={1.4} />
-              <text
-                x={tx}
-                y={ty}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontFamily={MONO}
-                fontSize={size}
-                fill={BROWN}
-              >
-                {m.index}
-              </text>
+              {!m.hidden && (
+                <text
+                  x={tx}
+                  y={ty}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontFamily={MONO}
+                  fontSize={size}
+                  fill={BROWN}
+                >
+                  {m.index}
+                </text>
+              )}
             </g>
           );
         })}
@@ -435,7 +441,7 @@ export function Survey(props: PosterProps) {
           letterSpacing={1}
           fill={TEXT}
         >
-          LINE WEIGHT · PACE — FIGURE SIZE · CLIMB
+          FIGURE SIZE · CLIMB
         </text>
       </g>
 
@@ -477,6 +483,15 @@ export function Survey(props: PosterProps) {
           )}
         </g>
       )}
+
+      <PaceLegend
+        x={BLOCK_X - 40}
+        y={H - M}
+        widths={STROKE}
+        stroke={GREEN}
+        text={TEXT}
+        show={paceNorm !== null}
+      />
 
       {/* footer */}
       <text x={NEAT.x} y={H - M} fontFamily={MONO} fontSize={11} letterSpacing={1} fill={TEXT}>

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 import bostonUrl from "../fixtures/boston-2026.gpx?url";
 import { BibField } from "./components/BibField";
 import { DesignPanel } from "./components/DesignPanel";
@@ -10,6 +18,7 @@ import { ProofTable, type ProofView } from "./components/ProofTable";
 import { Replay } from "./components/Replay";
 import { WallPreview } from "./components/WallPreview";
 import { StylePicker } from "./components/StylePicker";
+import { TitleField } from "./components/TitleField";
 import { TrimControl, trimMaxM } from "./components/TrimControl";
 import { UnitToggle } from "./components/UnitToggle";
 import {
@@ -95,6 +104,8 @@ type State = {
   units: Units;
   trimM: number;
   bib: string;
+  /** Runner's own title; empty uses the automatic one. */
+  titleOverride: string;
   labels: Label[];
   city: string | null;
   places: PlacesStatus;
@@ -118,6 +129,7 @@ type Action =
   | { type: "setUnits"; units: Units }
   | { type: "setTrim"; trimM: number }
   | { type: "setBib"; bib: string }
+  | { type: "setTitle"; title: string }
   | { type: "placesStart" }
   | { type: "placesDone"; labels: Label[]; city: string | null }
   | { type: "placesFailed" }
@@ -149,6 +161,7 @@ const initial: State = {
   units: "mi",
   trimM: DEFAULT_TRIM_M,
   bib: "",
+  titleOverride: "",
   ...noPlaces,
   exportBusy: false,
   exportStatus: null,
@@ -189,6 +202,7 @@ function reducer(state: State, action: Action): State {
         error: null,
         exportStatus: null,
         bib: action.source.kind === "fixture" ? BOSTON_BIB : "",
+        titleOverride: "",
         saved: null,
         shelfStatus: null,
         ...noPlaces,
@@ -204,6 +218,7 @@ function reducer(state: State, action: Action): State {
         source: null,
         error: null,
         bib: "",
+        titleOverride: "",
         saved: null,
         shelfStatus: null,
         ...noPlaces,
@@ -221,6 +236,8 @@ function reducer(state: State, action: Action): State {
       return { ...state, trimM: action.trimM, ...noPlaces, exportStatus: null };
     case "setBib":
       return { ...state, bib: action.bib, exportStatus: null };
+    case "setTitle":
+      return { ...state, titleOverride: action.title, exportStatus: null };
     case "placesStart":
       return { ...state, places: "loading" };
     case "placesDone":
@@ -291,6 +308,7 @@ function reducer(state: State, action: Action): State {
         units: e.units,
         trimM: e.trimM,
         bib: e.bib,
+        titleOverride: "",
         labels: e.base.labels,
         city: null,
         places: "done",
@@ -318,13 +336,18 @@ export function App() {
   const sheetRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ProofView>("proof");
   const dragRef = useRef<{
+    mode: "move" | "resize";
     block: string;
     x: number;
     y: number;
     base: Offset;
     box: { x: number; y: number; width: number; height: number };
     scale: number;
+    center: { x: number; y: number };
+    d0: number;
   } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   // Remember designs on this device only.
   const { designs } = state;
@@ -336,49 +359,145 @@ export function App() {
     }
   }, [designs]);
 
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (!(e.target instanceof Element)) return;
-    const el = e.target.closest("[data-block]");
+  /** The selected block's element and its unscaled box, read from the live poster. */
+  const blockElement = (block: string) => {
+    const el = sheetRef.current?.querySelector(`[data-block="${block}"]`);
+    return el instanceof SVGGraphicsElement ? el : null;
+  };
+
+  const beginGesture = (
+    e: PointerEvent<HTMLElement>,
+    block: string,
+    mode: "move" | "resize",
+  ): boolean => {
+    const el = blockElement(block);
     const svg = sheetRef.current?.querySelector("svg");
-    if (!(el instanceof SVGGraphicsElement) || !svg) return;
-    const block = el.getAttribute("data-block");
-    if (!block) return;
+    if (!el || !svg) return false;
     const bbox = el.getBBox();
+    const r = el.getBoundingClientRect();
+    const center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const base = state.designs[state.style].offsets[block] ?? { dx: 0, dy: 0 };
     dragRef.current = {
+      mode,
       block,
       x: e.clientX,
       y: e.clientY,
-      base: state.designs[state.style].offsets[block] ?? { dx: 0, dy: 0 },
+      base: {
+        ...base,
+        ax: base.ax ?? bbox.x + bbox.width / 2,
+        ay: base.ay ?? bbox.y + bbox.height / 2,
+      },
       box: { x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height },
       scale: 1200 / svg.getBoundingClientRect().width,
+      center,
+      d0: Math.max(8, Math.hypot(e.clientX - center.x, e.clientY - center.y)),
     };
     e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.classList.add("is-dragging");
+    sheetRef.current?.classList.add("is-dragging");
     e.preventDefault();
+    return true;
   };
 
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+  /** Block under the pointer: a painted shape first, else the smallest block box containing it. */
+  const blockAt = (e: PointerEvent<HTMLElement>): string | null => {
+    if (e.target instanceof Element) {
+      const hit = e.target.closest("[data-block]")?.getAttribute("data-block");
+      if (hit) return hit;
+    }
+    let best: { name: string; area: number } | null = null;
+    for (const el of sheetRef.current?.querySelectorAll("[data-block]") ?? []) {
+      const r = el.getBoundingClientRect();
+      const inside =
+        e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      const name = el.getAttribute("data-block");
+      if (inside && name && (!best || r.width * r.height < best.area)) {
+        best = { name, area: r.width * r.height };
+      }
+    }
+    return best?.name ?? null;
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    const block = blockAt(e);
+    setSelected(block);
+    if (block) beginGesture(e, block, "move");
+  };
+
+  const onResizeStart = (e: PointerEvent<HTMLSpanElement>) => {
+    if (selected) beginGesture(e, selected, "resize");
+    e.stopPropagation();
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
     const d = dragRef.current;
     if (!d) return;
-    const raw = {
-      dx: snap(d.base.dx + (e.clientX - d.x) * d.scale),
-      dy: snap(d.base.dy + (e.clientY - d.y) * d.scale),
-    };
-    const offset = clampOffset(d.box, raw);
+    let next: Offset;
+    if (d.mode === "move") {
+      next = {
+        ...d.base,
+        dx: snap(d.base.dx + (e.clientX - d.x) * d.scale),
+        dy: snap(d.base.dy + (e.clientY - d.y) * d.scale),
+      };
+    } else {
+      const dist = Math.hypot(e.clientX - d.center.x, e.clientY - d.center.y);
+      const s0 = d.base.s ?? 1;
+      next = { ...d.base, s: Math.round(((s0 * dist) / d.d0) * 20) / 20 };
+    }
+    const offset = clampOffset(d.box, next);
     const current = state.designs[state.style].offsets[d.block];
-    if (!current || current.dx !== offset.dx || current.dy !== offset.dy) {
+    if (
+      !current ||
+      current.dx !== offset.dx ||
+      current.dy !== offset.dy ||
+      (current.s ?? 1) !== (offset.s ?? 1)
+    ) {
       dispatch({ type: "offset", block: d.block, offset });
     }
   };
 
-  const endDrag = (e: PointerEvent<HTMLDivElement>) => {
+  const endDrag = (e: PointerEvent<HTMLElement>) => {
     if (!dragRef.current) return;
     dragRef.current = null;
-    e.currentTarget.classList.remove("is-dragging");
+    sheetRef.current?.classList.remove("is-dragging");
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
   };
+
+  /** Keyboard / panel path: set scale or nudge the selected block. */
+  const adjustSelected = (change: (o: Offset) => Offset) => {
+    if (!selected) return;
+    const el = blockElement(selected);
+    if (!el) return;
+    const bbox = el.getBBox();
+    const box = { x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height };
+    const base = state.designs[state.style].offsets[selected] ?? { dx: 0, dy: 0 };
+    const anchored: Offset = {
+      ...base,
+      ax: base.ax ?? box.x + box.width / 2,
+      ay: base.ay ?? box.y + box.height / 2,
+    };
+    dispatch({ type: "offset", block: selected, offset: clampOffset(box, change(anchored)) });
+  };
+
+  // Keep the selection frame on the selected block (DOM-positioned; no React state).
+  useLayoutEffect(() => {
+    const frame = overlayRef.current;
+    const wrap = sheetRef.current?.parentElement;
+    if (!frame || !wrap) return;
+    const el = selected ? sheetRef.current?.querySelector(`[data-block="${selected}"]`) : null;
+    if (!el) {
+      frame.hidden = true;
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    const w = wrap.getBoundingClientRect();
+    frame.hidden = false;
+    frame.style.left = `${r.left - w.left}px`;
+    frame.style.top = `${r.top - w.top}px`;
+    frame.style.width = `${r.width}px`;
+    frame.style.height = `${r.height}px`;
+  });
 
   const load = async (source: Source, read: () => Promise<string>) => {
     dispatch({ type: "loadStart", source });
@@ -448,7 +567,7 @@ export function App() {
           design: state.designs[state.style],
         }
       : null;
-  const poster: PosterProps | null =
+  const autoPoster: PosterProps | null =
     fromShelf ??
     (result?.ok
       ? {
@@ -466,6 +585,9 @@ export function App() {
               }),
         }
       : null);
+  const poster: PosterProps | null = autoPoster
+    ? { ...autoPoster, title: state.titleOverride.trim() || autoPoster.title }
+    : null;
 
   const saveToShelf = async () => {
     const svg = sheetRef.current?.querySelector("svg");
@@ -572,6 +694,19 @@ export function App() {
   return (
     <ProofTable
       sheetRef={sheetRef}
+      sheetOverlay={
+        <div ref={overlayRef} className="block-select" hidden>
+          <span className="block-select__name">{selected?.toUpperCase()}</span>
+          <span
+            className="block-select__handle"
+            aria-hidden="true"
+            onPointerDown={onResizeStart}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+          />
+        </div>
+      }
       views={
         poster
           ? {
@@ -601,8 +736,18 @@ export function App() {
         <>
           <StylePicker
             value={state.style}
-            onChange={(style) => dispatch({ type: "setStyle", style })}
+            onChange={(style) => {
+              setSelected(null);
+              dispatch({ type: "setStyle", style });
+            }}
           />
+          {autoPoster && (
+            <TitleField
+              value={state.titleOverride}
+              placeholder={autoPoster.title}
+              onChange={(title) => dispatch({ type: "setTitle", title })}
+            />
+          )}
           {state.style === "bib" && (
             <BibField value={state.bib} onChange={(bib) => dispatch({ type: "setBib", bib })} />
           )}
@@ -626,7 +771,24 @@ export function App() {
               onColor={(key, value) => dispatch({ type: "color", key, value })}
               onToggle={(id, on) => dispatch({ type: "toggle", id, on })}
               onResetLayout={() => dispatch({ type: "resetLayout" })}
-              onResetDesign={() => dispatch({ type: "resetDesign" })}
+              onResetDesign={() => {
+                setSelected(null);
+                dispatch({ type: "resetDesign" });
+              }}
+              selected={
+                selected && view === "proof"
+                  ? {
+                      name: selected,
+                      scale: state.designs[state.style].offsets[selected]?.s ?? 1,
+                    }
+                  : null
+              }
+              onScale={(sc) => adjustSelected((o) => ({ ...o, s: sc }))}
+              onNudge={(dx, dy) => adjustSelected((o) => ({ ...o, dx: o.dx + dx, dy: o.dy + dy }))}
+              onResetBlock={() => {
+                if (selected)
+                  dispatch({ type: "offset", block: selected, offset: { dx: 0, dy: 0 } });
+              }}
             />
           )}
           <LibraryPanel

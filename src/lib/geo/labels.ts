@@ -104,33 +104,144 @@ export function boxAround([x, y]: XY, r: number): Box {
   return { x: x - r, y: y - r, w: 2 * r, h: 2 * r };
 }
 
-export type MarkerMark = { index: number; dot: XY; text: XY; size: number; box: Box };
+export type MarkerMark = {
+  index: number;
+  dot: XY;
+  text: XY;
+  size: number;
+  box: Box;
+  gain: number;
+  /** True when the collision pass hid this number (the dot still draws). */
+  hidden: boolean;
+};
+
+export type MarkerLayoutOptions = {
+  /** Stroke runs of the route, so labels keep clear of the actual line weight. */
+  runs?: readonly { from: number; to: number; width: number }[];
+  /** Minimum gap between a label box and the route stroke, viewBox units. */
+  clearance?: number;
+};
+
+const distToBox = (p: XY, b: Box): number => {
+  const dx = Math.max(b.x - p[0], 0, p[0] - (b.x + b.w));
+  const dy = Math.max(b.y - p[1], 0, p[1] - (b.y + b.h));
+  return Math.hypot(dx, dy);
+};
+
+const textBox = (text: XY, index: number, size: number): Box => {
+  const w = String(index).length * size * 0.62;
+  return { x: text[0] - w / 2 - 2, y: text[1] - size / 2 - 2, w: w + 4, h: size + 4 };
+};
 
 /**
- * Split-marker positions: the dot on the route, its number offset along the
- * route normal (alternating sides so neighbors don't collide), and the box the
- * number occupies, so place labels can avoid it.
+ * Split-marker layout with a collision pass:
+ * 1. Place each number off the route along its normal (alternating sides), far
+ *    enough to clear the local stroke width plus `clearance`.
+ * 2. If its box overlaps an earlier label or comes within `clearance` of the
+ *    route stroke, nudge it: up to 3 more tries, alternating sides, stepping out.
+ * 3. Labels that still collide form clusters with their neighbors; every other
+ *    label in a cluster is hidden, but the first and last markers on the route
+ *    and the largest-gain marker always stay.
  */
 export function layoutMarkers(
   xy: readonly XY[],
   markers: readonly { index: number; lat: number; lon: number; gain: number }[],
   project: (p: { lat: number; lon: number }) => XY,
   sizeOf: (gain: number) => number,
-  baseOffset: number,
+  { runs = [], clearance = 4 }: MarkerLayoutOptions = {},
 ): MarkerMark[] {
-  return markers.map((m, n) => {
+  const half = new Array<number>(xy.length).fill(1.5);
+  for (const r of runs)
+    for (let i = r.from; i <= r.to && i < half.length; i++) half[i] = r.width / 2;
+  const sample = xy.map((p, i) => ({ p, hw: half[i] ?? 1.5 })).filter((_, i) => i % 2 === 0);
+  const hitsRoute = (b: Box) => sample.some(({ p, hw }) => distToBox(p, b) < hw + clearance);
+  // labels keep `clearance` between each other, as they do from the route
+  const overlaps = (a: Box, b: Box) =>
+    a.x - clearance < b.x + b.w &&
+    b.x - clearance < a.x + a.w &&
+    a.y - clearance < b.y + b.h &&
+    b.y - clearance < a.y + a.h;
+
+  const placed: (MarkerMark & { failed: boolean })[] = [];
+  markers.forEach((m, n) => {
     const dot = project(m);
     const size = sizeOf(m.gain);
-    const [nx, ny] = normalAt(xy, nearestIndex(xy, dot), n % 2 === 0 ? 1 : -1);
-    const off = baseOffset + size * 0.45;
-    const text: XY = [dot[0] + nx * off, dot[1] + ny * off];
-    const w = String(m.index).length * size * 0.62;
-    return {
+    const i = nearestIndex(xy, dot);
+    const firstSide: 1 | -1 = n % 2 === 0 ? 1 : -1;
+    const base = (half[i] ?? 1.5) + clearance + size * 0.55 + 2;
+    const step = size * 0.6;
+    // initial spot, then 3 nudges alternating sides and stepping outward
+    const tries: [1 | -1, number][] = [
+      [firstSide, base],
+      [firstSide === 1 ? -1 : 1, base],
+      [firstSide, base + step],
+      [firstSide === 1 ? -1 : 1, base + step],
+    ];
+    let chosen: { text: XY; box: Box } | null = null;
+    let fallback: { text: XY; box: Box } | null = null;
+    for (const [side, off] of tries) {
+      const [nx, ny] = normalAt(xy, i, side);
+      const text: XY = [dot[0] + nx * off, dot[1] + ny * off];
+      const box = textBox(text, m.index, size);
+      fallback ??= { text, box };
+      const clash = placed.some((q) => !q.hidden && overlaps(q.box, box)) || hitsRoute(box);
+      if (!clash) {
+        chosen = { text, box };
+        break;
+      }
+    }
+    const pick = chosen ?? fallback ?? { text: dot, box: textBox(dot, m.index, size) };
+    placed.push({
       index: m.index,
       dot,
-      text,
       size,
-      box: { x: text[0] - w / 2 - 2, y: text[1] - size / 2 - 2, w: w + 4, h: size + 4 },
-    };
+      gain: m.gain,
+      hidden: false,
+      failed: !chosen,
+      ...pick,
+    });
   });
+
+  // clusters: runs of consecutive markers where each failed or touches a failed neighbor
+  const touches = (a: number, b: number) => {
+    const A = placed[a];
+    const B = placed[b];
+    return !!A && !!B && overlaps(A.box, B.box);
+  };
+  const inCluster = placed.map(
+    (m, k) =>
+      m.failed ||
+      (k > 0 && placed[k - 1]?.failed && touches(k, k - 1)) ||
+      (placed[k + 1]?.failed && touches(k, k + 1)),
+  );
+  const maxGain = placed.reduce(
+    (best, m, k) => (m.gain > (placed[best]?.gain ?? -1) ? k : best),
+    0,
+  );
+  const protectedIdx = new Set([0, placed.length - 1, maxGain]);
+  let k = 0;
+  while (k < placed.length) {
+    if (!inCluster[k]) {
+      k++;
+      continue;
+    }
+    let end = k;
+    while (end + 1 < placed.length && inCluster[end + 1]) end++;
+    if (end > k) {
+      for (let j = k; j <= end; j++) {
+        const m = placed[j];
+        if (m && (j - k) % 2 === 1 && !protectedIdx.has(j)) m.hidden = true;
+      }
+    }
+    k = end + 1;
+  }
+  return placed.map((m) => ({
+    index: m.index,
+    dot: m.dot,
+    text: m.text,
+    size: m.size,
+    box: m.box,
+    gain: m.gain,
+    hidden: m.hidden,
+  }));
 }

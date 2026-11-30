@@ -40,7 +40,11 @@ export type ElementId = (typeof ELEMENT_IDS)[number];
 
 export type ElementGroup = { name: string; items: { id: ElementId; label: string }[] };
 
-export type Offset = { dx: number; dy: number };
+/** Block position change: a move (dx, dy) and an optional scale s about anchor (ax, ay). */
+export type Offset = { dx: number; dy: number; s?: number; ax?: number; ay?: number };
+
+export const SCALE_MIN = 0.5;
+export const SCALE_MAX = 2.5;
 
 export type Design = {
   presetId: string | null; // null once any color is customized
@@ -191,29 +195,72 @@ export function snap(v: number, grid = 10): number {
   return Math.round(v / grid) * grid;
 }
 
+type Rect = { x: number; y: number; width: number; height: number };
+
+/** The block's box after its scale (about its anchor), before the move. */
+export function scaledBox(box: Rect, o: Offset): Rect {
+  const sc = o.s ?? 1;
+  const ax = o.ax ?? box.x + box.width / 2;
+  const ay = o.ay ?? box.y + box.height / 2;
+  return {
+    x: ax + (box.x - ax) * sc,
+    y: ay + (box.y - ay) * sc,
+    width: box.width * sc,
+    height: box.height * sc,
+  };
+}
+
+/** Largest scale at which the block still fits inside the print margin. */
+export function maxScale(box: Rect, sheet = { width: 1200, height: 1600 }, margin = 80): number {
+  const fit = Math.min(
+    (sheet.width - 2 * margin) / Math.max(1, box.width),
+    (sheet.height - 2 * margin) / Math.max(1, box.height),
+  );
+  return Math.max(SCALE_MIN, Math.min(SCALE_MAX, fit));
+}
+
 /**
- * Clamp a drag so a block's box (at its default position) plus the offset stays
- * inside the sheet's print margin.
+ * Clamp a move (and scale) so the block's scaled box plus the offset stays
+ * inside the sheet's print margin. Scale is clamped to [SCALE_MIN, maxScale].
  */
 export function clampOffset(
-  box: { x: number; y: number; width: number; height: number },
+  box: Rect,
   offset: Offset,
   sheet = { width: 1200, height: 1600 },
   margin = 80,
 ): Offset {
-  const minDx = margin - box.x;
-  const maxDx = sheet.width - margin - (box.x + box.width);
-  const minDy = margin - box.y;
-  const maxDy = sheet.height - margin - (box.y + box.height);
+  const out: Offset = { ...offset };
+  if (offset.s !== undefined) {
+    out.s = Math.min(maxScale(box, sheet, margin), Math.max(SCALE_MIN, offset.s));
+  }
+  const b = scaledBox(box, out);
+  const minDx = margin - b.x;
+  const maxDx = sheet.width - margin - (b.x + b.width);
+  const minDy = margin - b.y;
+  const maxDy = sheet.height - margin - (b.y + b.height);
   const clamp = (v: number, lo: number, hi: number) =>
     lo > hi ? 0 : Math.min(hi, Math.max(lo, v));
-  return { dx: clamp(offset.dx, minDx, maxDx), dy: clamp(offset.dy, minDy, maxDy) };
+  // An unscaled block may always sit at its original spot, even if its design
+  // already bleeds past the margin; moves can't push it further out.
+  const unscaled = (out.s ?? 1) === 1;
+  const lo = (v: number) => (unscaled ? Math.min(v, 0) : v);
+  const hi = (v: number) => (unscaled ? Math.max(v, 0) : v);
+  out.dx = clamp(offset.dx, lo(minDx), hi(maxDx));
+  out.dy = clamp(offset.dy, lo(minDy), hi(maxDy));
+  return out;
 }
 
-/** SVG transform for a block, or undefined when it hasn't moved. */
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** SVG transform for a block, or undefined when it hasn't moved or scaled. */
 export function blockTransform(design: Design, block: string): string | undefined {
   const o = design.offsets[block];
-  return o && (o.dx || o.dy) ? `translate(${o.dx} ${o.dy})` : undefined;
+  if (!o) return undefined;
+  const sc = o.s ?? 1;
+  if (sc === 1) return o.dx || o.dy ? `translate(${o.dx} ${o.dy})` : undefined;
+  const ax = o.ax ?? 0;
+  const ay = o.ay ?? 0;
+  return `translate(${r2(o.dx + ax)} ${r2(o.dy + ay)}) scale(${r2(sc)}) translate(${r2(-ax)} ${r2(-ay)})`;
 }
 
 // ---------- persistence (local only) ----------
@@ -261,7 +308,20 @@ function readDesign(v: unknown, style: PosterStyleId): Design {
           Number.isFinite(dx) &&
           Number.isFinite(dy)
         ) {
-          offsets[k] = { dx, dy };
+          const o: Offset = { dx, dy };
+          const num = (key: string) => {
+            const n = Object.entries(val).find(([kk]) => kk === key)?.[1];
+            return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+          };
+          const sc = num("s");
+          const ax = num("ax");
+          const ay = num("ay");
+          if (sc !== undefined && ax !== undefined && ay !== undefined) {
+            o.s = Math.min(SCALE_MAX, Math.max(SCALE_MIN, sc));
+            o.ax = ax;
+            o.ay = ay;
+          }
+          offsets[k] = o;
         }
       }
     }

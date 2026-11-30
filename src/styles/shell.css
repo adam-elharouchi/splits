@@ -682,6 +682,10 @@
   touch-action: none;
 }
 
+.proof--loaded .sheet {
+  cursor: grab;
+}
+
 .sheet.is-dragging,
 .sheet.is-dragging [data-block] {
   cursor: grabbing;
@@ -910,4 +914,67 @@
 .replay__scrub {
   display: flex;
   flex-direction: column;
+}
+
+.text-input--wide {
+  max-width: none;
+  letter-spacing: 0;
+  font-family: var(--font-ui);
+}
+
+/* ---------- block selection + resize ---------- */
+
+.block-select {
+  position: absolute;
+  outline: 1px dashed var(--accent);
+  pointer-events: none;
+}
+
+.block-select[hidden] {
+  display: none;
+}
+
+.block-select__name {
+  position: absolute;
+  left: 0;
+  top: calc(-1 * var(--s-5));
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  color: var(--accent);
+}
+
+.block-select__handle {
+  position: absolute;
+  right: calc(-1 * var(--s-2));
+  bottom: calc(-1 * var(--s-2));
+  width: var(--s-4);
+  height: var(--s-4);
+  background: var(--paper);
+  border: var(--focus-ring);
+  cursor: nwse-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.block-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.nudges {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.btn--square {
+  width: var(--s-7);
+  padding: var(--s-2) 0;
+  font-size: var(--text-md);
+}
+
+.nudges .link-button {
+  margin-left: var(--s-3);
 }

@@ -16,16 +16,3 @@ export function markerT(gain: number, units: Units): number {
 export function markerSize(gain: number, units: Units, base: number, max: number): number {
   return base + (max - base) * markerT(gain, units);
 }
-
-/**
- * Perceptual curve applied to normalized pace before it becomes stroke width.
- * A single long stop can own the top of the p5–p95 band and squeeze ordinary
- * running into the thinnest widths; a square-root curve spreads that range back
- * out while keeping 0 → 0, 1 → 1 and the order of every value.
- */
-export const PACE_GAMMA = 0.5;
-
-export function paceCurve(t: number): number {
-  if (!Number.isFinite(t)) return 0.5;
-  return Math.min(1, Math.max(0, t)) ** PACE_GAMMA;
-}

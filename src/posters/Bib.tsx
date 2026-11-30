@@ -6,6 +6,7 @@ import { strokeRuns } from "../lib/geo/segments";
 import { markerSize } from "../lib/scale";
 import { headlineDistance, isPartial, slowestSplit } from "../lib/splits";
 import { ariaSummary, statEntries } from "../lib/stats";
+import { PaceLegend } from "./PaceLegend";
 import type { PosterProps } from "./types";
 
 /* A paper race bib. Colors come from the design palette. */
@@ -23,7 +24,8 @@ const MAP = { x: 160, y: 790, width: 880, height: 410 };
 const PERF_Y = 1262;
 const STRIP_TOP = 1294;
 const STRIP_BOTTOM = 1490;
-const STROKE = { min: 3, max: 14 };
+/** Line weight by pace quintile, fastest → slowest (viewBox units). */
+export const STROKE = [3, 5, 8, 11, 15] as const;
 const MARKER = { base: 14, max: 38 };
 
 const PINS: [number, number][] = [
@@ -42,7 +44,9 @@ export function Bib(props: PosterProps) {
   const xy = points.map(project);
   const runs = strokeRuns(xy, paceNorm, STROKE);
   const marks = show.markers
-    ? layoutMarkers(xy, markers, project, (g) => markerSize(g, units, MARKER.base, MARKER.max), 12)
+    ? layoutMarkers(xy, markers, project, (g) => markerSize(g, units, MARKER.base, MARKER.max), {
+        runs,
+      })
     : [];
   const places = show.labels
     ? layoutLabels(
@@ -53,7 +57,9 @@ export function Bib(props: PosterProps) {
           charWidth: 0.74,
           offsets: [26, 42],
           frame: { x: 140, y: 740, w: 920, h: 470 },
-          taken: marks.flatMap((m) => [m.box, boxAround(m.dot, 7)]),
+          taken: marks.flatMap((m) =>
+            m.hidden ? [boxAround(m.dot, 7)] : [m.box, boxAround(m.dot, 7)],
+          ),
         },
       )
     : [];
@@ -166,18 +172,20 @@ export function Bib(props: PosterProps) {
         {marks.map((m) => (
           <g key={m.index}>
             <circle cx={m.dot[0]} cy={m.dot[1]} r={4.5} fill={c.accent} />
-            <text
-              x={m.text[0]}
-              y={m.text[1]}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontFamily={MONO}
-              fontWeight={500}
-              fontSize={m.size}
-              fill={c.accent}
-            >
-              {m.index}
-            </text>
+            {!m.hidden && (
+              <text
+                x={m.text[0]}
+                y={m.text[1]}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontFamily={MONO}
+                fontWeight={500}
+                fontSize={m.size}
+                fill={c.accent}
+              >
+                {m.index}
+              </text>
+            )}
           </g>
         ))}
         {places.map((p) => (
@@ -274,6 +282,15 @@ export function Bib(props: PosterProps) {
           </g>
         )}
       </g>
+
+      <PaceLegend
+        x={400}
+        y={H - M}
+        widths={STROKE}
+        stroke={c.route}
+        text={c.muted}
+        show={paceNorm !== null}
+      />
 
       {/* footer — attribution always prints (ODbL) */}
       <text x={LEFT} y={H - M} fontFamily={MONO} fontSize={12} letterSpacing={1} fill={c.muted}>

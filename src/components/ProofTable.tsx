@@ -7,6 +7,8 @@ type Props = {
   controls: ReactNode;
   hasProof: boolean;
   sheetRef?: RefObject<HTMLDivElement | null>;
+  /** Drawn over the sheet (selection frame); never part of the poster SVG. */
+  sheetOverlay?: ReactNode;
   /** View switch above the sheet, once a poster is on the table. */
   views?: { current: ProofView; onChange: (view: ProofView) => void; content: ReactNode };
   /** Pointer handlers for dragging poster blocks. */
@@ -22,7 +24,15 @@ export type ProofView = "proof" | "wall" | "replay";
 const VIEWS: ProofView[] = ["proof", "wall", "replay"];
 const VIEW_NAMES: Record<ProofView, string> = { proof: "Proof", wall: "Wall", replay: "Replay" };
 
-export function ProofTable({ sheet, controls, hasProof, sheetRef, sheetHandlers, views }: Props) {
+export function ProofTable({
+  sheet,
+  controls,
+  hasProof,
+  sheetRef,
+  sheetHandlers,
+  sheetOverlay,
+  views,
+}: Props) {
   return (
     <div className="app">
       <header className="masthead">
@@ -64,6 +74,7 @@ export function ProofTable({ sheet, controls, hasProof, sheetRef, sheetHandlers,
                 >
                   {sheet}
                 </div>
+                {hasProof && sheetOverlay}
               </div>
             )}
           </div>

@@ -201,3 +201,41 @@ test("wall controls stay reachable on a short desktop screen", async ({ page }) 
   await page.getByRole("radio", { name: "Charcoal" }).check();
   await expect(page.getByRole("radio", { name: "Oak" })).toBeChecked();
 });
+
+test("blocks resize by handle and slider; the title is editable", async ({ page }) => {
+  await open(page, 1440, 900);
+  await page.getByRole("button", { name: /try the boston marathon/i }).click();
+  await waitForPlaces(page);
+  await page.getByRole("radio", { name: /swiss/i }).check();
+
+  const map = page.locator('.sheet [data-block="map"]');
+  const box = await map.boundingBox();
+  if (!box) throw new Error("map not rendered");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByText("Selected · map")).toBeVisible();
+
+  // pull the corner handle inward: the map shrinks
+  const handle = page.locator(".block-select__handle");
+  const h = await handle.boundingBox();
+  if (!h) throw new Error("no resize handle");
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x - box.width * 0.2, h.y - box.height * 0.2, { steps: 6 });
+  await page.mouse.up();
+  await expect(map).toHaveAttribute("transform", /scale\(0\.\d+\)/);
+
+  // keyboard-friendly path: the size slider and nudge buttons
+  await page.getByLabel("Selected · map").fill("120");
+  await expect(map).toHaveAttribute("transform", /scale\(1\.2\)/);
+  await page.getByRole("button", { name: "Move map right" }).click();
+  await page.getByRole("button", { name: "Reset block" }).click();
+  await expect(map).not.toHaveAttribute("transform", /.+/);
+
+  await page.getByRole("textbox", { name: "Title" }).fill("My first Boston");
+  await expect(page.getByRole("img", { name: /^Swiss poster: My first Boston/ })).toBeVisible();
+  await page.getByRole("textbox", { name: "Title" }).fill("");
+  await expect(page.getByRole("img", { name: /^Swiss poster: Boston Marathon/ })).toBeVisible();
+
+  // the pace legend prints in the footer
+  await expect(page.locator(".sheet svg")).toContainText("LINE WEIGHT = PACE");
+});

@@ -62,6 +62,13 @@ describe("layout", () => {
     expect(snap(-16)).toBe(-20);
   });
 
+  it("always allows an unscaled block at its original spot, even past the margin", () => {
+    const bleeding = { x: 60, y: 200, width: 400, height: 100 };
+    expect(clampOffset(bleeding, { dx: 0, dy: 0 })).toEqual({ dx: 0, dy: 0 });
+    expect(clampOffset(bleeding, { dx: -50, dy: 0 })).toEqual({ dx: 0, dy: 0 });
+    expect(clampOffset(bleeding, { dx: 30, dy: 0 })).toEqual({ dx: 30, dy: 0 });
+  });
+
   it("keeps a moved block inside the 80-unit print margin", () => {
     const box = { x: 100, y: 200, width: 400, height: 100 };
     expect(clampOffset(box, { dx: -500, dy: 0 })).toEqual({ dx: -20, dy: 0 });
@@ -193,5 +200,56 @@ describe("ariaSummary", () => {
     expect(ariaSummary({ ...r.poster, labels: [] })).toBe(
       "Boston Marathon, 26.2 mi in 3:31:00, Apr 20, 2026",
     );
+  });
+});
+
+describe("block scale", () => {
+  const box = { x: 200, y: 400, width: 400, height: 200 }; // center (400, 500)
+
+  it("scales a box about its anchor", async () => {
+    const { scaledBox } = await import("../../src/lib/design");
+    expect(scaledBox(box, { dx: 0, dy: 0, s: 2, ax: 400, ay: 500 })).toEqual({
+      x: 0,
+      y: 300,
+      width: 800,
+      height: 400,
+    });
+  });
+
+  it("caps scale so the block still fits inside the margin", async () => {
+    const { maxScale, SCALE_MIN } = await import("../../src/lib/design");
+    expect(maxScale(box)).toBe(2.5);
+    expect(maxScale({ x: 0, y: 0, width: 1000, height: 100 })).toBeCloseTo(1.04, 2);
+    expect(maxScale({ x: 0, y: 0, width: 5000, height: 100 })).toBe(SCALE_MIN);
+  });
+
+  it("clamps scale and then the move against the scaled box", () => {
+    const out = clampOffset(box, { dx: 0, dy: 0, s: 2, ax: 400, ay: 500 });
+    // scaled box would start at x = 0, so it gets pushed right to the 80 margin
+    expect(out.s).toBe(2);
+    expect(out.dx).toBe(80);
+    expect(clampOffset(box, { dx: 0, dy: 0, s: 0.1, ax: 400, ay: 500 }).s).toBe(0.5);
+  });
+
+  it("writes a center-anchored scale transform", () => {
+    const d = {
+      ...defaultDesign("swiss"),
+      offsets: { map: { dx: 10, dy: 0, s: 1.5, ax: 400, ay: 500 } },
+    };
+    expect(blockTransform(d, "map")).toBe("translate(410 500) scale(1.5) translate(-400 -500)");
+  });
+
+  it("restores scale from storage only with its anchor", () => {
+    const stored = JSON.stringify({
+      swiss: {
+        offsets: {
+          map: { dx: 0, dy: 0, s: 9, ax: 1, ay: 2 },
+          facts: { dx: 0, dy: 0, s: 1.4 },
+        },
+      },
+    });
+    const d = parseDesigns(stored).swiss;
+    expect(d.offsets.map).toEqual({ dx: 0, dy: 0, s: 2.5, ax: 1, ay: 2 });
+    expect(d.offsets.facts).toEqual({ dx: 0, dy: 0 });
   });
 });

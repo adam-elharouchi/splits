@@ -20,7 +20,19 @@ type Props = {
   onToggle: (id: ElementId, on: boolean) => void;
   onResetLayout: () => void;
   onResetDesign: () => void;
+  /** The block selected on the proof, if any. */
+  selected: { name: string; scale: number } | null;
+  onScale: (scale: number) => void;
+  onNudge: (dx: number, dy: number) => void;
+  onResetBlock: () => void;
 };
+
+const NUDGES: { label: string; name: string; dx: number; dy: number }[] = [
+  { label: "←", name: "left", dx: -10, dy: 0 },
+  { label: "↑", name: "up", dx: 0, dy: -10 },
+  { label: "↓", name: "down", dx: 0, dy: 10 },
+  { label: "→", name: "right", dx: 10, dy: 0 },
+];
 
 /** Palette, visible elements and layout resets for the current style. Saved on this device only. */
 export function DesignPanel({
@@ -31,6 +43,10 @@ export function DesignPanel({
   onToggle,
   onResetLayout,
   onResetDesign,
+  selected,
+  onScale,
+  onNudge,
+  onResetBlock,
 }: Props) {
   const id = useId();
   const moved = Object.values(design.offsets).some((o) => o.dx || o.dy);
@@ -101,7 +117,52 @@ export function DesignPanel({
 
       <div className="field">
         <span className="label">Layout</span>
-        <p className="status">Drag blocks on the proof to move them. They snap to the grid.</p>
+        {selected ? (
+          <div className="block-controls">
+            <div className="field__head">
+              <label htmlFor={`${id}-size`} className="label label--ink">
+                {`Selected · ${selected.name}`}
+              </label>
+              <output htmlFor={`${id}-size`} className="field__value">
+                {`${Math.round(selected.scale * 100)}%`}
+              </output>
+            </div>
+            <input
+              id={`${id}-size`}
+              className="range"
+              type="range"
+              min={50}
+              max={250}
+              step={5}
+              value={Math.round(selected.scale * 100)}
+              onChange={(e) => onScale(Number(e.target.value) / 100)}
+            />
+            <div className="nudges">
+              {NUDGES.map((n) => (
+                <button
+                  key={n.name}
+                  type="button"
+                  className="btn btn--square"
+                  aria-label={`Move ${selected.name} ${n.name}`}
+                  onClick={() => onNudge(n.dx, n.dy)}
+                >
+                  {n.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="link-button link-button--quiet"
+                onClick={onResetBlock}
+              >
+                Reset block
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="status">
+            Click a block on the proof to select it. Drag to move, pull the corner to resize.
+          </p>
+        )}
         <div className="design__resets">
           <button
             type="button"

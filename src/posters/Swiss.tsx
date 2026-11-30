@@ -7,6 +7,7 @@ import { markerSize } from "../lib/scale";
 import { headlineDistance, isPartial, slowestSplit } from "../lib/splits";
 import { ariaSummary, statEntries } from "../lib/stats";
 import { METERS_PER_UNIT } from "../lib/types";
+import { PaceLegend } from "./PaceLegend";
 import type { PosterProps } from "./types";
 
 /* International Typographic Style. Colors come from the design palette. */
@@ -27,7 +28,8 @@ const span = (n: number): number => n * COL_W + (n - 1) * GUTTER;
 const MAP = { x: col(3), y: 680, width: span(9), height: 520 };
 const LIST = { x: col(0), y: 700, height: 500 };
 const FACTS_Y = 1262;
-const STROKE = { min: 2, max: 18 };
+/** Line weight by pace quintile, fastest → slowest (viewBox units). */
+export const STROKE = [2, 4, 6, 9, 12] as const;
 const MARKER = { base: 12, max: 34 };
 
 export function Swiss(props: PosterProps) {
@@ -38,7 +40,9 @@ export function Swiss(props: PosterProps) {
   const xy = points.map(project);
   const runs = strokeRuns(xy, paceNorm, STROKE);
   const marks = show.markers
-    ? layoutMarkers(xy, markers, project, (g) => markerSize(g, units, MARKER.base, MARKER.max), 12)
+    ? layoutMarkers(xy, markers, project, (g) => markerSize(g, units, MARKER.base, MARKER.max), {
+        runs,
+      })
     : [];
   const places = show.labels
     ? layoutLabels(
@@ -49,7 +53,9 @@ export function Swiss(props: PosterProps) {
           charWidth: 0.5,
           offsets: [26, 42],
           frame: { x: col(3), y: 620, w: span(9), h: 620 },
-          taken: marks.flatMap((m) => [m.box, boxAround(m.dot, 7)]),
+          taken: marks.flatMap((m) =>
+            m.hidden ? [boxAround(m.dot, 7)] : [m.box, boxAround(m.dot, 7)],
+          ),
         },
       )
     : [];
@@ -183,21 +189,23 @@ export function Swiss(props: PosterProps) {
             <path key={r.from} d={r.d} strokeWidth={r.width} />
           ))}
         </g>
-        {marks.map((m) => (
-          <text
-            key={m.index}
-            x={m.text[0]}
-            y={m.text[1]}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontFamily={GROTESK}
-            fontWeight={700}
-            fontSize={m.size}
-            fill={m.index === slowest ? c.accent : c.ink}
-          >
-            {m.index}
-          </text>
-        ))}
+        {marks
+          .filter((m) => !m.hidden)
+          .map((m) => (
+            <text
+              key={m.index}
+              x={m.text[0]}
+              y={m.text[1]}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontFamily={GROTESK}
+              fontWeight={700}
+              fontSize={m.size}
+              fill={m.index === slowest ? c.accent : c.ink}
+            >
+              {m.index}
+            </text>
+          ))}
         {places.map((p) => (
           <text
             key={`${p.name}-${p.x}`}
@@ -249,6 +257,15 @@ export function Swiss(props: PosterProps) {
           })}
         </g>
       )}
+
+      <PaceLegend
+        x={col(3)}
+        y={H - M}
+        widths={STROKE}
+        stroke={c.route}
+        text={c.ink}
+        show={paceNorm !== null}
+      />
 
       {/* footer — attribution always prints (ODbL) */}
       <text x={col(0)} y={H - M} fontFamily={MONO} fontSize={11} letterSpacing={1} fill={c.ink}>

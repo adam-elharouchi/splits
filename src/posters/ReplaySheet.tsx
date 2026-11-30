@@ -23,7 +23,7 @@ const W = 1200;
 const H = 1600;
 const MAP = { x: 120, y: 470, width: 960, height: 800 };
 const BAR = { x: 120, y: 1400, width: 960 };
-const STROKE = { min: 2.5, max: 14 };
+const STROKE = [2.5, 4, 6.5, 9, 12] as const;
 
 const pathOf = line<XY>().digits(1);
 
@@ -38,7 +38,9 @@ export function ReplaySheet({ poster, progress }: Props) {
     const project = fitProjection(points, MAP);
     const xy = points.map(project);
     const runs = strokeRuns(xy, paceNorm, STROKE);
-    const marks = layoutMarkers(xy, markers, project, (g) => markerSize(g, units, 14, 36), 12);
+    const marks = layoutMarkers(xy, markers, project, (g) => markerSize(g, units, 14, 36), {
+      runs,
+    });
     const order = labels
       .map((l) => ({ idx: nearestIndex(xy, project(l)), name: l.name }))
       .sort((a, b) => a.idx - b.idx);
@@ -132,7 +134,7 @@ export function ReplaySheet({ poster, progress }: Props) {
         {current && !finished && <path d={partial} strokeWidth={current.width} />}
       </g>
       {scene.marks
-        .filter((m) => finished || passed.has(m.index))
+        .filter((m) => !m.hidden && (finished || passed.has(m.index)))
         .map((m) => (
           <text
             key={m.index}

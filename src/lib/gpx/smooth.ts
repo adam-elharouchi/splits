@@ -43,3 +43,18 @@ export function normalize(xs: readonly number[], lo: number, hi: number): number
   if (!(span > 0)) return xs.map(() => 0.5);
   return xs.map((x) => Math.min(1, Math.max(0, (x - lo) / span)));
 }
+
+/**
+ * Pace quintile per value: 0 (fastest fifth) … 4 (slowest fifth), from the 20/40/60/80th
+ * percentiles of the (already clamped) series. A series with no spread — every pace
+ * equal — maps to the middle bucket so the line draws at a uniform middle width.
+ */
+export function quintileBuckets(xs: readonly number[]): number[] {
+  const finite = xs.filter(Number.isFinite);
+  if (finite.length === 0) return xs.map(() => 2);
+  const lo = Math.min(...finite);
+  const hi = Math.max(...finite);
+  if (!(hi > lo)) return xs.map(() => 2);
+  const cuts = [0.2, 0.4, 0.6, 0.8].map((p) => percentile(finite, p));
+  return xs.map((x) => (Number.isFinite(x) ? cuts.filter((c) => x > c).length : 4));
+}
