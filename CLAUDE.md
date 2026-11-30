@@ -122,7 +122,7 @@ npm run build                       # tsc -b && vite build → dist/
 npm run preview                     # serve dist/ locally
 ```
 
-Deploy: Render static site from `render.yaml` (build `npm ci && npm run build`, publish `dist`, `NODE_VERSION=22`). The app is static. Repo: https://github.com/adam-elharouchi/splits (public).
+Deploy (now): GitHub Pages via `.github/workflows/pages.yml` on every push to `main` (runs typecheck, lint and tests, then `npm run build -- --base=/splits/`). Live at https://adam-elharouchi.github.io/splits/. Deploy (later): Render static site from `render.yaml` (build `npm ci && npm run build`, publish `dist`, `NODE_VERSION=22`, served at root, so no base flag). Repo: https://github.com/adam-elharouchi/splits (public).
 
 ---
 
@@ -178,7 +178,7 @@ type PosterProps = {
 - **Stats come from the full run.** Distance, moving time, splits and marker positions use the untrimmed track. Rendered geometry, labels and exports use only trimmed points; markers inside the trim zones are dropped.
 - **Marker growth is absolute.** `size = base + (max − base) · min(gain / G, 1)` with `G` = 40 m per mile / 25 m per km (`src/lib/scale.ts`). Flat runs stay near base size; Newton Hills (miles 16–21) peak. Tune `G` on the real Boston render.
 - **Default title is the marathon's name** (e.g. "Boston Marathon"). Detected locally in `src/lib/races.ts`: total 41–43.5 km and finish within 1.5 km of a known race finish. Fallbacks: a non-generic GPX `<name>`, then `<city> · <date>`. Always user-editable.
-- **Hosting is Render**, not Vercel.
+- **Hosting is GitHub Pages for now, Render later**, never Vercel.
 
 ### Privacy trim
 
@@ -324,7 +324,7 @@ Short and printer-literal. Examples: `STYLE`, `TRIM START/END`, `UNITS`, `EXPORT
 - [ ] Privacy trim works, and geocoding requests never include untrimmed endpoints
 - [ ] SVG export opens in a browser with correct fonts; PNG export is exactly 3600 × 4800
 - [ ] A GPX with no timestamps and a GPX with no elevation both render without errors
-- [ ] Deployed on Render; the live URL is in the README
+- [ ] Deployed (GitHub Pages now, Render later); the live URL is in the README
 - [ ] README has: a demo GIF, the one-line pitch, how the data → design mapping works, the commands, and credits (OSM, fonts)
 - [ ] Nothing from the BANNED list appears in any screenshot
 

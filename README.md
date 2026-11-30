@@ -10,7 +10,7 @@ Everything runs in the browser. No accounts, no backend.
 
 > Status: session 2 — the Bib poster renders synthetic sample data. GPX parsing, the Survey and Swiss styles, place labels and export arrive in later sessions.
 
-Live: _Render URL pending_
+Live: https://adam-elharouchi.github.io/splits/
 
 ## Commands
 
@@ -25,7 +25,7 @@ npm run shots                     # screenshots/*.png at 390 / 768 / 1440
 npm run build                     # → dist/
 ```
 
-Deployed on Render as a static site from `render.yaml`.
+Deployed to GitHub Pages by `.github/workflows/pages.yml` on every push to `main`. A `render.yaml` blueprint is kept for moving to Render later.
 
 ## Credits
 
