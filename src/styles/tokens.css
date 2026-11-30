@@ -1,0 +1,44 @@
+/* The ONLY place raw colors, sizes and font names live. */
+:root {
+  /* color — exactly one accent */
+  --paper: #ede8df;
+  --ink: #1c1b19;
+  --graphite: #6b675f;
+  --rule: #cfc8bb;
+  --accent: #d6401f; /* registration red: active state, focus, export */
+
+  /* type */
+  --font-ui: "Schibsted Grotesk", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+  --text-xs: 0.75rem; /* 12 — mono labels, uppercase, tracking 0.08em */
+  --text-sm: 0.875rem; /* 14 */
+  --text-md: 1rem; /* 16 */
+  --text-lg: 1.25rem; /* 20 */
+  --text-xl: 1.75rem; /* 28 */
+  --text-2xl: 2.5rem; /* 40 */
+  --text-3xl: 4rem; /* 64 */
+  --tracking-label: 0.08em;
+
+  /* space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 96px;
+
+  /* shape */
+  --radius: 0;
+  --hairline: 1px solid var(--rule);
+  --rule-strong: 1px solid var(--ink);
+  --rule-dashed: 1px dashed var(--graphite);
+  --focus-ring: 2px solid var(--accent);
+  --focus-offset: 2px;
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur: 150ms;
+}

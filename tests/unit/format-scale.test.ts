@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { formatDate, formatDistance, formatDuration, formatSummary } from "../../src/lib/format";
+import { markerSize, markerT } from "../../src/lib/scale";
+
+describe("format", () => {
+  it("formats durations with and without hours", () => {
+    expect(formatDuration(13_267)).toBe("3:41:07");
+    expect(formatDuration(506)).toBe("8:26");
+  });
+
+  it("formats marathon distance in both units", () => {
+    expect(formatDistance(42_195, "mi")).toBe("26.2");
+    expect(formatDistance(42_195, "km")).toBe("42.2");
+  });
+
+  it("builds the printer-literal summary line", () => {
+    expect(formatSummary(42_195, 13_267, "mi")).toBe("26.2 MI · 3:41:07");
+    expect(formatSummary(42_195, null, "km")).toBe("42.2 KM");
+  });
+
+  it("formats dates in UTC", () => {
+    expect(formatDate(new Date(Date.UTC(2026, 3, 20, 23, 59)))).toBe("APR 20, 2026");
+  });
+});
+
+describe("markerT (absolute gain)", () => {
+  it("keeps flat splits near base size", () => {
+    expect(markerT(5, "mi")).toBeLessThanOrEqual(0.125);
+  });
+
+  it("saturates at the full-gain threshold", () => {
+    expect(markerT(40, "mi")).toBe(1);
+    expect(markerT(200, "mi")).toBe(1);
+    expect(markerT(25, "km")).toBe(1);
+  });
+
+  it("treats zero, negative and NaN gain as flat", () => {
+    expect(markerT(0, "mi")).toBe(0);
+    expect(markerT(-4, "mi")).toBe(0);
+    expect(markerT(Number.NaN, "mi")).toBe(0);
+  });
+
+  it("interpolates sizes between base and max", () => {
+    expect(markerSize(20, "mi", 14, 40)).toBe(27);
+  });
+});

@@ -1,0 +1,26 @@
+import { METERS_PER_UNIT, type Split, type Units } from "./types";
+
+/** True for a trailing split shorter than one full unit. */
+export function isPartial(split: Split, units: Units): boolean {
+  return split.distance < METERS_PER_UNIT[units] - 1;
+}
+
+/** Index of the slowest complete, timed split; null when there is none. */
+export function slowestSplit(splits: readonly Split[], units: Units): number | null {
+  let worst: Split | null = null;
+  for (const s of splits) {
+    if (s.paceSecPerUnit === null || isPartial(s, units)) continue;
+    if (!worst || s.paceSecPerUnit > (worst.paceSecPerUnit ?? 0)) worst = s;
+  }
+  return worst?.index ?? null;
+}
+
+/** Average pace in seconds per unit, or null without time. */
+export function averagePace(
+  distanceM: number,
+  seconds: number | null,
+  units: Units,
+): number | null {
+  if (seconds === null || distanceM <= 0) return null;
+  return seconds / (distanceM / METERS_PER_UNIT[units]);
+}
